@@ -1,7 +1,7 @@
 {
-  "name": "Ma bibliothèque BD",
-  "short_name": "Ma BD",
-  "description": "Collection de BD, mangas et comics, utilisable hors connexion.",
+  "name": "Ma bibliothèque",
+  "short_name": "Bibliothèque",
+  "description": "Bibliothèque de livres, BD, mangas et comics, utilisable hors connexion.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

@@ -1,5 +1,5 @@
 /* Service worker : rend l’application utilisable hors connexion. */
-const VERSION = "bdlib-v1";
+const VERSION = "bdlib-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 const RUNTIME = "bdlib-runtime-v1";
 const RUNTIME_HOSTS = ["cdn.jsdelivr.net", "tessdata.projectnaptha.com", "fonts.googleapis.com", "fonts.gstatic.com"];
