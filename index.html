@@ -80,8 +80,9 @@ ul.list{list-style:none;margin:0;padding:0}
 .strip{display:flex;flex-wrap:wrap;gap:5px}
 .vol{width:36px;height:40px;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:800;font-size:.95rem;border-radius:2px;border:1.5px dashed var(--line);color:var(--muted);background:transparent}
 button.vol{cursor:pointer}
-button.vol:hover{border-color:var(--magenta);color:var(--magenta)}
-.vol.own{border:1.5px solid var(--ink);background:var(--ink);color:var(--paper)}
+button.vol:not(.own):hover{border-color:var(--magenta);color:var(--magenta)}
+.vol.own{border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer}
+.vol.own.read{border-color:var(--ok);background:var(--ok);color:#fff}
 .legend{color:var(--muted);font-size:.85rem;margin-top:8px}
 .alb{display:grid;grid-template-columns:48px 1fr auto;gap:14px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
 .tno{font-family:var(--display);font-weight:900;font-size:1.4rem;color:var(--magenta);text-align:right;line-height:1.2}
@@ -421,7 +422,7 @@ const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slic
 const tomeNum = t => /^\d+(\.\d+)?$/.test(String(t||"").trim()) ? parseFloat(t) : Infinity;
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 const SWATCHES = [["#0089AD","rgba(0,30,60,.30)"],["#C8006A","rgba(60,0,30,.30)"],["#E0A800","rgba(120,60,0,.30)"],["#1A2238","rgba(255,255,255,.14)"],["#0B7A55","rgba(0,40,20,.30)"],["#5A3FA8","rgba(20,0,60,.30)"],["#D2481C","rgba(70,10,0,.30)"]];
-function initials(t){ const w = String(t).replace(/^(les?|la|the)\s+|^l[’']\s*/i,"").split(/[\s\-:]+/).filter(Boolean); return (w.length>1 ? w[0][0]+w[1][0] : (w[0]||"?").slice(0,2)).toUpperCase(); }
+function initials(t){ const w = String(t).replace(/^(les?|la|the)\s+|^l[’']\s*/i,"").split(/[\s\-:]+/).map(x=>x.replace(/[^\p{L}\p{N}]/gu,"")).filter(Boolean); return (w.length>1 ? w[0][0]+w[1][0] : (w[0]||"?").slice(0,2)).toUpperCase(); }
 function cover(title, big){ const [c,d] = SWATCHES[hash(title)%SWATCHES.length]; const n = el("div",{class:"cover"+(big?" big":""),"aria-hidden":"true"}, el("span",{text:initials(title)})); n.style.setProperty("--c",c); n.style.setProperty("--d",d); return n; }
 const S = () => data.series;
 const owned = s => (s.albums||[]).length;
@@ -592,6 +593,7 @@ function renderDetail(id){
 function buildDetail(id){
   const s = S()[id]; document.title = s.title + " | Mes Livres";
   const d = { id };
+  d.editing = null;
   d.title = el("h1"); d.meta = el("div",{class:"meta"}); d.big = el("div",{class:"bignum"}); d.totalEdit = el("div",{style:"margin-top:6px"}); d.cover = el("div");
   d.strip = el("div",{class:"strip"}); d.legend = el("p",{class:"legend"}); d.formBox = el("div"); d.list = el("div"); d.danger = el("div",{class:"danger-zone"});
   d.node = el("div",null, el("a",{class:"back",href:"#"},"‹ Toutes les séries"),
@@ -618,15 +620,22 @@ function fillDetail(id){
   const ownedNums = new Set((s.albums||[]).map(a=>tomeNum(a.t)).filter(Number.isFinite));
   const upto = Math.max(tot||0, 0, ...ownedNums);
   d.strip.replaceChildren();
-  for (let i=1;i<=upto;i++) d.strip.append(ownedNums.has(i) ? el("span",{class:"vol own",title:`Tome ${i} possédé`,text:i}) : el("button",{class:"vol",type:"button","aria-label":`Ajouter le tome ${i}`,title:`Ajouter le tome ${i}`,onclick:()=>openAdd(i)},String(i)));
+  const byNum = new Map((s.albums||[]).filter(a=>Number.isFinite(tomeNum(a.t))).map(a=>[tomeNum(a.t),a]));
+  for (let i=1;i<=upto;i++){
+    const a = byNum.get(i);
+    d.strip.append(a ? el("button",{class:"vol own"+(a.r?" read":""),type:"button",title:`Tome ${i} ${a.r?"lu":"possédé, pas encore lu"} : modifier`,"aria-label":`Modifier le tome ${i}${a.r?" (lu)":""}`,onclick:()=>{ d.editing = a.i; fillDetail(id); const f = d.list.querySelector("form"); if (f){ f.scrollIntoView({block:"center"}); f.querySelector("input").focus(); } }},String(i))
+      : el("button",{class:"vol",type:"button","aria-label":`Ajouter le tome ${i}`,title:`Ajouter le tome ${i}`,onclick:()=>openAdd(i)},String(i)));
+  }
   const missing = upto - [...ownedNums].filter(n=>n<=upto).length;
   const unnumbered = (s.albums||[]).filter(a=>!Number.isFinite(tomeNum(a.t))).length;
-  d.legend.textContent = upto===0 ? "Aucun tome numéroté." : [missing ? `${missing} tome${missing>1?"s":""} manquant${missing>1?"s":""} : touchez un numéro vide pour l’ajouter.` : "Aucun tome manquant.",
+  const nRead = (s.albums||[]).filter(a=>a.r).length;
+  d.legend.textContent = upto===0 ? "Aucun tome numéroté." : [nRead ? `En vert : ${nRead} lu${nRead>1?"s":""}.` : "", missing ? `${missing} tome${missing>1?"s":""} manquant${missing>1?"s":""} : touchez un numéro vide pour l’ajouter.` : "Aucun tome manquant.",
     !tot ? "Indiquez le nombre de tomes parus pour voir les manquants au-delà du dernier possédé." : "", unnumbered ? `${unnumbered} album${unnumbered>1?"s":""} sans numéro.` : ""].filter(Boolean).join(" ");
   const albums = (s.albums||[]).slice().sort((a,b)=>tomeNum(a.t)-tomeNum(b.t) || String(a.n).localeCompare(String(b.n),"fr"));
   d.list.replaceChildren();
   if (!albums.length) d.list.append(el("p",{class:"legend",text:"Aucun album dans cette série pour l’instant."}));
   for (const a of albums){
+    if (d.editing === a.i){ d.list.append(editForm(id, a)); continue; }
     const act = el("div",{class:"aact"});
     const draw = confirming => {
       act.replaceChildren();
@@ -637,6 +646,7 @@ function fillDetail(id){
         act.querySelector(".danger").focus(); return;
       }
       act.append(el("label",{class:"readbox"}, el("input",{type:"checkbox",checked:!!a.r,onchange:e=>{ a.r = e.target.checked; commit(); }}), "Lu"),
+        el("button",{class:"btn small ghost",type:"button",onclick:()=>{ d.editing = a.i; fillDetail(id); const f = d.list.querySelector("form"); if (f) f.querySelector("input").focus(); }},"Modifier"),
         el("button",{class:"btn small ghost",type:"button",onclick:()=>draw(true)},"Retirer"));
     };
     draw(false);
@@ -648,6 +658,64 @@ function fillDetail(id){
   else d.danger.replaceChildren(el("div",{class:"confirm"}, el("span",{text:`Supprimer « ${s.title} » et ses ${have} album${have>1?"s":""} ?`}),
     el("button",{class:"btn small danger",type:"button",onclick:()=>{ delete S()[id]; commit(); toast("Série supprimée."); location.hash=""; }},"Supprimer"),
     el("button",{class:"btn small ghost",type:"button",onclick:()=>{d.confirmDelete=false; fillDetail(id);}},"Annuler")));
+}
+/* Modification d’un tome / livre (et déplacement vers une autre série) */
+function editForm(id, a){
+  const d = detail, s = S()[id];
+  const oneShot = s.type === "One-shot";
+  const err = el("p",{class:"err full"});
+  const titles = Object.values(S()).map(x=>x.title).sort((x,y)=>x.localeCompare(y,"fr"));
+  const cancel = () => { d.editing = null; fillDetail(id); };
+  const f = el("form",{class:"panel",style:"margin:10px 0",onsubmit:e=>{
+      e.preventDefault(); const fd = new FormData(f);
+      const t = String(fd.get("t")||"").trim(), n = String(fd.get("n")||"").trim();
+      const seriesName = String(fd.get("series")||"").trim(), cat = String(fd.get("cat")||s.cat||"Livres");
+      if (!seriesName && !n){ err.textContent = "Un livre seul doit avoir un titre."; return; }
+      const eanRaw = String(fd.get("e")||"").trim();
+      const ean = eanRaw ? (normalizeIsbn(eanRaw) || eanRaw.replace(/[\s-]/g,"")) : "";
+      if (ean){ const dup = findByEan(ean); if (dup && dup.a !== a){ err.textContent = `Cet ISBN est déjà utilisé : ${dup.s.title}${dup.a.t?", tome "+dup.a.t:""}.`; return; } }
+      // Série de destination
+      const destTitle = seriesName || n, destOneShot = !seriesName;
+      let destId = Object.keys(S()).find(k => norm(S()[k].title) === norm(destTitle));
+      if (!destId && destOneShot && oneShot) destId = id; // livre seul renommé : la série suit son titre
+      if (destId === id && t && s.albums.some(x => x !== a && String(x.t) === t)){ err.textContent = `Le tome ${t} existe déjà dans cette série.`; return; }
+      if (destId && destId !== id){
+        const ds = S()[destId];
+        if (t && ds.albums.some(x=>String(x.t)===t)){ err.textContent = `Le tome ${t} existe déjà dans ${ds.title}.`; return; }
+        if (destOneShot){ err.textContent = `Une série « ${ds.title} » existe déjà : indiquez-la dans le champ Série.`; return; }
+      }
+      const price = parseFloat(String(fd.get("p")||"").replace(",","."));
+      Object.assign(a, { t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null });
+      d.editing = null;
+      if (destId === id){
+        s.cat = cat;
+        if (oneShot && destOneShot) s.title = n;
+        commit(); toast("Modifications enregistrées."); return;
+      }
+      if (!destId){
+        destId = slug(destTitle); const b = destId; let k = 2; while (S()[destId]) destId = `${b}-${k++}`;
+        S()[destId] = { title:destTitle, cat, type:destOneShot?"One-shot":"", coll:"", pub:s.pub||"", total:destOneShot?1:null, albums:[], created:new Date().toISOString().slice(0,10) };
+      }
+      s.albums = s.albums.filter(x => x !== a);
+      S()[destId].albums.push(a);
+      const gone = !s.albums.length; if (gone) delete S()[id];
+      commit(); toast(`Déplacé vers ${S()[destId].title}${gone?" (l’ancienne série, vide, a été supprimée)":""}.`);
+      location.hash = "serie-"+destId;
+    }},
+    el("p",{class:"full",style:"margin:0"}, el("strong",{text:"Modifier"})),
+    el("label",null,"Tome", el("input",{name:"t",inputmode:"numeric",autocomplete:"off",value:a.t||""})),
+    el("label",{style:"grid-column:span 2"},"Titre", el("input",{name:"n",autocomplete:"off",value:a.n||""})),
+    el("label",{class:"full"},"Auteurs (séparés par des virgules)", el("input",{name:"a",autocomplete:"off",value:a.a||""})),
+    el("label",null,"ISBN", el("input",{name:"e",inputmode:"numeric",autocomplete:"off",value:a.e||""})),
+    el("label",null,"Date de parution", el("input",{name:"d",type:"date",value:a.d||""})),
+    el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off",value:a.p==null?"":String(a.p).replace(".",",")})),
+    el("label",{style:"grid-column:span 2"},"Série", el("input",{name:"series",list:"serieslist-edit",autocomplete:"off",value:oneShot?"":s.title,placeholder:"Laisser vide pour un livre seul"})),
+    el("datalist",{id:"serieslist-edit"}, titles.map(x=>el("option",{value:x}))),
+    el("label",null,"Catégorie", el("select",{name:"cat"}, CATS.map(c=>el("option",{value:c,selected:c===s.cat},c)))),
+    err,
+    el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Enregistrer"), el("button",{class:"btn ghost",type:"button",onclick:cancel},"Annuler")));
+  f.addEventListener("keydown", e => { if (e.key === "Escape") cancel(); });
+  return f;
 }
 function openAdd(tome){
   const d = detail, s = S()[d.id];
