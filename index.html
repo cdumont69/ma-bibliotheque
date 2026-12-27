@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ma bibliothèque</title>
+<title>Mes Livres</title>
 <meta name="theme-color" content="#1A2238">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -47,6 +47,9 @@ h1,h2{font-family:var(--display);margin:0;line-height:1.05}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1.5px solid var(--line);background:transparent;padding:6px 12px;border-radius:999px;cursor:pointer;font-size:.92rem}
 .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.chip-read{border-color:var(--ok);color:var(--ok)}
+.chip-read::before{content:"✓ "}
+.chip-read[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
 select{padding:8px 10px;border:1.5px solid var(--line);background:var(--surface);border-radius:3px}
 ul.list{list-style:none;margin:0;padding:0}
 .row{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
@@ -252,7 +255,7 @@ function askConflict(fileDate, localDate){
 }
 async function linkNewFile(){
   try {
-    const h = await window.showSaveFilePicker({ suggestedName:"ma-bibliotheque.json", types:[{description:"Sauvegarde bibliothèque",accept:{"application/json":[".json"]}}] });
+    const h = await window.showSaveFilePicker({ suggestedName:"mes-livres.json", types:[{description:"Sauvegarde bibliothèque",accept:{"application/json":[".json"]}}] });
     await syncWithFile(h, true);
   } catch(e){ if (e && e.name !== "AbortError") toast("Création du fichier impossible.", true); }
 }
@@ -276,16 +279,16 @@ async function exportJson(){
   const json = JSON.stringify(data, null, 1);
   const markDone = () => { if (!FSA || !fileHandle){ dirty = false; meta.dirty = false; meta.lastExport = new Date().toISOString(); saveLocal(); renderSaveBar(); } };
   try {
-    const fname = (fileHandle && fileHandle.name) || meta.fileName || "ma-bibliotheque.json";
+    const fname = (fileHandle && fileHandle.name) || meta.fileName || "mes-livres.json";
     const file = new File([json], fname, {type:"application/json"});
     if (navigator.canShare && navigator.canShare({files:[file]}) && /Android|iPhone|iPad/i.test(navigator.userAgent)){
-      await navigator.share({files:[file], title:"Sauvegarde bibliothèque BD"});
+      await navigator.share({files:[file], title:"Sauvegarde Mes Livres"});
       markDone(); toast("Sauvegarde envoyée. Choisissez Google Drive et remplacez l’ancien fichier."); return;
     }
   } catch(e){ if (e && e.name === "AbortError") return; }
   const blob = new Blob([json], {type:"application/json"});
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = (fileHandle && fileHandle.name) || meta.fileName || "ma-bibliotheque.json";
+  a.href = URL.createObjectURL(blob); a.download = (fileHandle && fileHandle.name) || meta.fileName || "mes-livres.json";
   document.body.append(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
   if (!FSA || !fileHandle){ dirty = false; meta.dirty = false; meta.lastExport = new Date().toISOString(); saveLocal(); renderSaveBar(); }
@@ -308,7 +311,7 @@ async function newLibrary(){
   const fresh = { version:1, savedAt:new Date().toISOString(), series:{} };
   if (CAN_CREATE){
     let h;
-    try { h = await window.showSaveFilePicker({ suggestedName:"ma-bibliotheque.json", types:[{description:"Bibliothèque",accept:{"application/json":[".json"]}}] }); }
+    try { h = await window.showSaveFilePicker({ suggestedName:"mes-livres.json", types:[{description:"Bibliothèque",accept:{"application/json":[".json"]}}] }); }
     catch(e){ if (e && e.name !== "AbortError") toast("Création du fichier impossible.", true); return; }
     data = fresh; dirty = true; meta.dirty = true; meta.lastExport = null;
     fileHandle = h; filePerm = "granted"; meta.fileName = h.name; await idbSet("handle", h);
@@ -343,9 +346,9 @@ function fillFoot(){
            el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"));
 }
 function renderWelcome(){
-  lastView = "welcome"; document.title = "Ma bibliothèque";
+  lastView = "welcome"; document.title = "Mes Livres";
   app.replaceChildren(el("div",{class:"welcome"},
-    el("h1",{text:"Ma bibliothèque"}),
+    el("h1",{text:"Mes Livres"}),
     el("p",{text:"Livres, BD, mangas et comics, rangés par série et par auteur. Vos données sont gardées dans un fichier .json que vous placez dans Google Drive."}),
     el("div",{class:"choices"},
       el("button",{class:"choice",type:"button",onclick:newLibrary},
@@ -399,7 +402,7 @@ window.addEventListener("beforeunload", e => {
 
 /* ===================== UI ===================== */
 const app = document.getElementById("app");
-const ui = { q:"", cat:"all", sort:"az", asort:"az", view:"series" };
+const ui = { q:"", cat:"all", read:false, sort:"az", asort:"az", view:"series" };
 try { const v = localStorage.getItem("bdlib:view"); if (v === "authors") ui.view = "authors"; } catch(e){}
 const el = (tag, attrs, ...kids) => {
   const n = document.createElement(tag);
@@ -438,45 +441,25 @@ let home = null;
 function buildHome(){
   const search = el("input",{class:"search",type:"search",placeholder:"Chercher un titre, un auteur, un éditeur…","aria-label":"Chercher",oninput:e=>{ui.q=e.target.value; fillHome();}});
   const chips = el("div",{class:"chips",role:"group","aria-label":"Catégorie"},
-    [["all","Tout"],["BD","BD"],["Mangas","Mangas"],["Comics","Comics"],["Livres","Livres"]].map(([v,l]) => el("button",{class:"chip",type:"button","data-v":v,onclick:()=>{ui.cat=v; fillHome();}},l)));
+    [["all","Tout"],["Livres","Livres"],["BD","BD"],["Mangas","Mangas"],["Comics","Comics"]].map(([v,l]) => el("button",{class:"chip",type:"button","data-v":v,onclick:()=>{ ui.cat=v; if (v==="all") ui.read=false; fillHome(); }},l)),
+    el("button",{class:"chip chip-read",type:"button","data-read":"1",onclick:()=>{ ui.read=!ui.read; fillHome(); }},"Lu"));
   const sort = el("select",{"aria-label":"Trier",onchange:e=>{ if (ui.view==="authors") ui.asort=e.target.value; else ui.sort=e.target.value; fillHome();}});
   const views = el("div",{class:"seg",role:"group","aria-label":"Affichage"},
     [["series","Par série"],["authors","Par auteur"]].map(([v,l]) => el("button",{type:"button","data-v":v,onclick:()=>{ ui.view=v; try{localStorage.setItem("bdlib:view",v);}catch(e){} fillHome(); }},l)));
   const addBtn = el("div",{class:"acts"}, el("button",{class:"btn",type:"button",onclick:scanFromHome},"Scanner un ISBN"),
-    el("button",{class:"btn ghost",type:"button",onclick:()=>showAddForm(null)},"Ajouter à la main"),
-    el("button",{class:"btn ghost",type:"button",onclick:()=>toggleNewSeries(true)},"Nouvelle série"));
+    el("button",{class:"btn ghost",type:"button",onclick:()=>showAddForm(null)},"Ajouter à la main"));
   const scanBox = el("div",{class:"hidden",style:"margin-top:20px"});
   const tally = el("div",{class:"tally"});
-  const newForm = el("div",{class:"hidden",style:"margin-top:20px"});
   const list = el("ul",{class:"list"});
   const foot = el("div",{class:"foot"});
-  const node = el("div",null, el("header",{class:"masthead"}, el("div",null, el("h1",{text:"Ma bibliothèque"}), tally), addBtn), scanBox, newForm, views, el("div",{class:"toolbar"}, search, chips, sort), list, foot);
-  home = {node, chips, tally, newForm, list, scanBox, sort, views, search, foot};
-}
-function toggleNewSeries(open){
-  const box = home.newForm; box.replaceChildren(); box.classList.toggle("hidden", !open); if (!open) return;
-  const err = el("p",{class:"err full"});
-  const f = el("form",{class:"panel",onsubmit:e=>{
-      e.preventDefault(); const fd = new FormData(f);
-      const title = String(fd.get("title")||"").trim();
-      if (!title){ err.textContent = "Donnez un titre à la série."; return; }
-      if (Object.values(S()).some(s => norm(s.title)===norm(title))){ err.textContent = "Cette série existe déjà."; return; }
-      let id = slug(title), b = id, k = 2; while (S()[id]) id = `${b}-${k++}`;
-      const total = parseInt(fd.get("total"),10);
-      S()[id] = {title, cat:String(fd.get("cat")), type:"", coll:"", pub:String(fd.get("pub")||"").trim(), total: total>0?total:null, albums:[], created:new Date().toISOString().slice(0,10)};
-      commit(); toast("Série ajoutée."); location.hash = "serie-"+id;
-    }},
-    el("label",{class:"full"},"Titre de la série", el("input",{name:"title",required:true,autocomplete:"off"})),
-    el("label",null,"Catégorie", el("select",{name:"cat"}, CATS.map(c=>el("option",{value:c},c)))),
-    el("label",null,"Éditeur", el("input",{name:"pub",autocomplete:"off"})),
-    el("label",null,"Nombre de tomes parus", el("input",{name:"total",type:"number",min:"1",inputmode:"numeric"})),
-    err, el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Ajouter la série"), el("button",{class:"btn ghost",type:"button",onclick:()=>toggleNewSeries(false)},"Annuler")));
-  box.append(f); f.querySelector("input").focus();
+  const node = el("div",null, el("header",{class:"masthead"}, el("div",null, el("h1",{text:"Mes Livres"}), tally), addBtn), scanBox, views, el("div",{class:"toolbar"}, search, chips, sort), list, foot);
+  home = {node, chips, tally, list, scanBox, sort, views, search, foot};
 }
 function filtered(){
   const q = norm(ui.q).trim();
   let arr = Object.entries(S()).map(([id,s])=>({id,s}));
   if (ui.cat !== "all") arr = arr.filter(({s}) => s.cat === ui.cat);
+  if (ui.read) arr = arr.filter(({s}) => (s.albums||[]).some(a => a.r));
   if (q) arr = arr.filter(({s}) => norm(s.title).includes(q) || norm(s.pub).includes(q) || (s.albums||[]).some(a => norm(a.a).includes(q) || norm(a.n).includes(q) || String(a.e||"").includes(q)));
   const az = (a,b) => a.s.title.localeCompare(b.s.title,"fr",{sensitivity:"base"});
   const ratio = s => target(s) ? owned(s)/target(s) : 1;
@@ -497,7 +480,7 @@ function buildAuthors(){
 }
 function filteredAuthors(){
   const q = norm(ui.q).trim();
-  let arr = [...buildAuthors().values()].map(au => ({...au, items: ui.cat==="all" ? au.items : au.items.filter(it=>it.s.cat===ui.cat)})).filter(au=>au.items.length);
+  let arr = [...buildAuthors().values()].map(au => ({...au, items: au.items.filter(it => (ui.cat==="all" || it.s.cat===ui.cat) && (!ui.read || it.a.r))})).filter(au=>au.items.length);
   if (q) arr = arr.filter(au => norm(au.name).includes(q) || au.items.some(it => norm(it.s.title).includes(q) || norm(it.a.n).includes(q)));
   const az = (a,b) => sortName(a.name).localeCompare(sortName(b.name),"fr");
   const sorts = { az, za:(a,b)=>-az(a,b), most:(a,b)=>b.items.length-a.items.length||az(a,b) };
@@ -517,8 +500,9 @@ function fillHome(){
   const n = all.reduce((t,s)=>t+owned(s),0);
   const byCat = c => all.filter(s=>s.cat===c).reduce((t,s)=>t+owned(s),0);
   h.tally.replaceChildren(el("span",null, el("b",{text:n}), n>1?"ouvrages":"ouvrage"), el("span",null, el("b",{text:all.length}), all.length>1?"séries":"série"),
-    ...["Livres","BD","Mangas","Comics"].filter(c=>byCat(c)).map(c=>el("span",null, el("b",{text:byCat(c)}), c)));
-  [...h.chips.children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v===ui.cat)));
+    ...["Livres","BD","Mangas","Comics"].filter(c=>byCat(c)).map(c=>el("span",null, el("b",{text:byCat(c)}), c)),
+    el("span",null, el("b",{text:all.reduce((t,s)=>t+(s.albums||[]).filter(a=>a.r).length,0)}), "lus"));
+  [...h.chips.children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.read ? ui.read : (b.dataset.v==="all" ? ui.cat==="all" && !ui.read : b.dataset.v===ui.cat))));
   [...h.views.children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v===ui.view)));
   if (sortMode !== ui.view){
     sortMode = ui.view;
@@ -530,27 +514,27 @@ function fillHome(){
   h.list.replaceChildren();
   if (!all.length){
     h.list.append(el("li",{class:"empty"}, el("h2",{text:"Votre bibliothèque est vide"}),
-      el("p",{text:"Scannez l’ISBN d’un premier ouvrage, ajoutez-le à la main, ou créez une série."}),
+      el("p",{text:"Scannez l’ISBN d’un premier ouvrage ou ajoutez-le à la main. Les séries se créent toutes seules."}),
       el("div",{class:"inline"}, el("button",{class:"btn",type:"button",onclick:scanFromHome},"Scanner un ISBN"), el("button",{class:"btn ghost",type:"button",onclick:()=>showAddForm(null)},"Ajouter à la main"))));
     fillFoot();
     return;
   }
   if (ui.view === "authors"){
     const rows = filteredAuthors();
-    if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text:"Aucun auteur ne correspond à cette recherche."})));
+    if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text: ui.read ? "Aucun ouvrage lu ne correspond à ces filtres." : "Aucun auteur ne correspond à cette recherche."})));
     for (const au of rows){
       const nSeries = new Set(au.items.map(it=>it.id)).size;
       const cats = [...new Set(au.items.map(it=>it.s.cat).filter(Boolean))];
       h.list.append(el("li",null, el("a",{class:"row",href:"#auteur-"+au.key}, avatar(au.name),
         el("div",null, el("div",{class:"rtitle",text:au.name}),
           el("div",{class:"meta"}, cats.map(c=>el("span",{class:"tag",text:c})), el("span",{text:plural(nSeries,"série","séries")}))),
-        el("div",{class:"count"}, String(au.items.length), el("small",{text:au.items.length>1?" ouvrages":" ouvrage"})))));
+        el("div",{class:"count"}, String(au.items.length), el("small",{text: ui.read ? (au.items.length>1?" lus":" lu") : (au.items.length>1?" ouvrages":" ouvrage")})))));
     }
     fillFoot();
     return;
   }
   const rows = filtered();
-  if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text:"Aucune série ne correspond à cette recherche."})));
+  if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text: ui.read ? "Aucun ouvrage lu ne correspond à ces filtres." : "Aucune série ne correspond à cette recherche."})));
   for (const {id,s} of rows){
     const tot = target(s), have = owned(s), done = tot && have >= tot, pct = tot ? Math.min(100, Math.round(have/tot*100)) : 0;
     const authors = [...new Set((s.albums||[]).flatMap(a=>splitAuthors(a.a)))];
@@ -558,7 +542,8 @@ function fillHome(){
     h.list.append(el("li",null, el("a",{class:"row",href:"#serie-"+id}, cover(s.title),
       el("div",null, el("div",{class:"rtitle",text:s.title}), el("div",{class:"meta"}, el("span",{class:"tag",text:s.cat||""}), sub?el("span",{text:sub}):null),
         tot && tot > 1 ? el("div",{class:"bar"+(done?" done":"")}, el("i",{style:`width:${pct}%`})) : null),
-      el("div",{class:"count"+(done?" done":"")}, String(have), tot?el("small",{text:" / "+tot}):el("small",{text:have>1?" tomes":" tome"})))));
+      ui.read ? (() => { const nr = (s.albums||[]).filter(a=>a.r).length; return el("div",{class:"count"}, String(nr), el("small",{text:` lu${nr>1?"s":""} sur ${have}`})); })()
+        : el("div",{class:"count"+(done?" done":"")}, String(have), tot?el("small",{text:" / "+tot}):el("small",{text:have>1?" tomes":" tome"})))));
   }
   fillFoot();
 }
@@ -568,7 +553,7 @@ function renderAuthor(key){
   const au = buildAuthors().get(key);
   lastView = "author:"+key;
   if (!au){ app.replaceChildren(el("a",{class:"back",href:"#"},"‹ Retour"), el("div",{class:"empty"}, el("h2",{text:"Auteur introuvable"}), el("p",{text:"Ses ouvrages ont peut-être été retirés."}))); return; }
-  document.title = au.name + " | Ma bibliothèque";
+  document.title = au.name + " | Mes Livres";
   const groups = new Map();
   for (const it of au.items){ if (!groups.has(it.id)) groups.set(it.id, {s:it.s, list:[]}); groups.get(it.id).list.push(it.a); }
   const ordered = [...groups.entries()].sort((a,b)=>a[1].s.title.localeCompare(b[1].s.title,"fr",{sensitivity:"base"}));
@@ -593,7 +578,7 @@ function renderAuthor(key){
 }
 function renderHome(){
   if (!home) buildHome();
-  if (lastView !== "home"){ app.replaceChildren(home.node); lastView = "home"; document.title = "Ma bibliothèque"; }
+  if (lastView !== "home"){ app.replaceChildren(home.node); lastView = "home"; document.title = "Mes Livres"; }
   fillHome();
 }
 
@@ -605,7 +590,7 @@ function renderDetail(id){
   fillDetail(id);
 }
 function buildDetail(id){
-  const s = S()[id]; document.title = s.title + " | Ma bibliothèque BD";
+  const s = S()[id]; document.title = s.title + " | Mes Livres";
   const d = { id };
   d.title = el("h1"); d.meta = el("div",{class:"meta"}); d.big = el("div",{class:"bignum"}); d.totalEdit = el("div",{style:"margin-top:6px"}); d.cover = el("div");
   d.strip = el("div",{class:"strip"}); d.legend = el("p",{class:"legend"}); d.formBox = el("div"); d.list = el("div"); d.danger = el("div",{class:"danger-zone"});

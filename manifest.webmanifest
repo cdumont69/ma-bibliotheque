@@ -1,6 +1,6 @@
 {
-  "name": "Ma bibliothèque",
-  "short_name": "Bibliothèque",
+  "name": "Mes Livres",
+  "short_name": "Mes Livres",
   "description": "Bibliothèque de livres, BD, mangas et comics, utilisable hors connexion.",
   "lang": "fr",
   "start_url": "./",
