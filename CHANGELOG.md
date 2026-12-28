@@ -4,7 +4,15 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
-## [1.7.1] — 2026-12-28
+## [1.8.0] — 2026-12-28 — cache `bdlib-v13`
+### Added
+- `description` block at the top of every library file, documenting each field of the format. Written when a library is created and added to existing files when they are opened (kept up to date on every save).
+### Changed
+- Ownership (`o`) is made explicit when a file is opened: items without the field are set to `true` (owned) and the file is rewritten.
+### Removed
+- Progress bars under series in the series list.
+
+## [1.7.1] — 2026-12-28 — cache `bdlib-v12`
 ### Added
 - `CHANGELOG.md` (this file), with the full history of the project.
 - App version shown at the bottom of the home screen, to check which release is installed.

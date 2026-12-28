@@ -184,8 +184,42 @@ function saveLocal(){
   catch(e){ toast("Le navigateur refuse d’enregistrer : sauvegardez dans un fichier pour ne rien perdre.", true); return false; }
 }
 try { const m = JSON.parse(localStorage.getItem(LS_META)||"null"); if (m) meta = Object.assign(meta, m); } catch(e){}
+/* Description du format, écrite dans chaque fichier de bibliothèque */
+const DATA_DESCRIPTION = {
+  "about": "Library file of the Mes Livres app. The app reads and rewrites this file; edit it by hand with care and keep it valid JSON. This description is rewritten by the app on every save.",
+  "version": "File format version (number).",
+  "description": "This block: documentation of the file format. Ignored by the app when reading.",
+  "savedAt": "Date and time of the last change (ISO 8601, UTC). Used to choose the newest copy between this file and the browser copy.",
+  "series": "Object of series, keyed by series id. The id uses lowercase letters, digits and hyphens, and appears in app links (#serie-<id>).",
+  "series.<id>.title": "Series title. For a standalone book, the book title.",
+  "series.<id>.cat": "Category: \"Livres\", \"BD\", \"Mangas\", \"Comics\" or \"Autre\".",
+  "series.<id>.type": "Free text. \"One-shot\" marks a standalone book; other values (e.g. \"album simple\") come from the Bubble import.",
+  "series.<id>.coll": "Publisher's collection, or \"\".",
+  "series.<id>.pub": "Publisher, or \"\".",
+  "series.<id>.total": "Number of volumes published (number), or null if unknown. Used for \"X sur Y tomes\" and missing volumes.",
+  "series.<id>.created": "Date the series was created (YYYY-MM-DD).",
+  "series.<id>.albums": "Array of items (volumes or books) in the series.",
+  "albums[].i": "Unique item id: Bubble id for imported items, \"m…\" for items added in the app.",
+  "albums[].t": "Volume number as text (e.g. \"12\"), or \"\" if none.",
+  "albums[].n": "Item title, or \"\".",
+  "albums[].e": "ISBN-13 / EAN (13 digits), or \"\".",
+  "albums[].d": "Publication date (YYYY-MM-DD), or \"\".",
+  "albums[].a": "Authors, separated by commas.",
+  "albums[].p": "Price in euros (number), or null.",
+  "albums[].x": "Date added (YYYY-MM-DD).",
+  "albums[].r": "Read: true or false.",
+  "albums[].o": "Owned: true or false (false = borrowed, to buy, etc.). Always written explicitly."
+};
+let normalizedChanged = false;
+/* Met le fichier au format courant : description à jour, possession toujours explicite */
+function normalizeData(d){
+  let changed = JSON.stringify(d.description||null) !== JSON.stringify(DATA_DESCRIPTION);
+  for (const s of Object.values(d.series||{})) for (const a of (s.albums||[])) if (typeof a.o !== "boolean"){ a.o = true; changed = true; }
+  if (changed) normalizedChanged = true;
+  return { version: d.version || 1, description: DATA_DESCRIPTION, savedAt: d.savedAt || new Date().toISOString(), series: d.series || {} };
+}
 data = loadLocal();
-if (!data || !data.series){ data = { version:1, savedAt:null, series:{} }; }
+if (!data || !data.series){ data = { version:1, savedAt:null, series:{} }; } else { const sa = data.savedAt; data = normalizeData(data); data.savedAt = sa; }
 dirty = !!meta.dirty;
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 
@@ -236,12 +270,12 @@ async function syncWithFile(h, fresh){
   fileHandle = h; filePerm = "granted"; meta.fileName = h.name;
   await idbSet("handle", h);
   if (fileData && (!data.savedAt || (fileData.savedAt||"") > data.savedAt) && !dirty){
-    data = fileData; if (!data.savedAt) data.savedAt = new Date().toISOString(); dirty = false; meta.dirty = false; meta.lastFileSave = new Date().toISOString(); saveLocal();
+    data = normalizeData(fileData); dirty = false; meta.dirty = false; meta.lastFileSave = new Date().toISOString(); saveLocal();
     toast(`Données chargées depuis ${h.name}.`);
   } else if (fileData && (fileData.savedAt||"") > (data.savedAt||"") && dirty){
     // Conflit : modifications locales non sauvegardées ET fichier plus récent
     const keepFile = await askConflict(fileData.savedAt, data.savedAt);
-    if (keepFile){ data = fileData; if (!data.savedAt) data.savedAt = new Date().toISOString(); dirty = false; meta.dirty = false; saveLocal(); toast(`Version du fichier ${h.name} chargée.`); }
+    if (keepFile){ data = normalizeData(fileData); dirty = false; meta.dirty = false; saveLocal(); toast(`Version du fichier ${h.name} chargée.`); }
     else await writeFile();
   } else {
     await writeFile();
@@ -275,7 +309,7 @@ async function linkExistingFile(){
     if ((await h.requestPermission({mode:"readwrite"})) !== "granted"){ toast("Autorisation d’écriture refusée.", true); return; }
     dirty = false; // le fichier choisi fait foi
     let o; try { o = await readHandle(h); } catch(e){ toast("Ce fichier n’est pas une sauvegarde de la bibliothèque.", true); return; }
-    data = o; if (!data.savedAt) data.savedAt = new Date().toISOString(); meta.dirty = false; meta.lastFileSave = new Date().toISOString(); saveLocal();
+    data = normalizeData(o); meta.dirty = false; meta.lastFileSave = new Date().toISOString(); saveLocal();
     fileHandle = h; filePerm = "granted"; meta.fileName = h.name; await idbSet("handle", h);
     toast(`Données chargées depuis ${h.name}. Sauvegarde automatique activée.`);
     render(); renderSaveBar();
@@ -309,7 +343,7 @@ document.getElementById("jsonfile").addEventListener("change", async e => {
   try {
     const o = JSON.parse(await f.text());
     if (!validData(o)) throw 0;
-    data = o; if (!data.savedAt) data.savedAt = new Date().toISOString(); dirty = false; meta.dirty = false; meta.lastExport = new Date().toISOString(); saveLocal();
+    data = normalizeData(o); dirty = false; meta.dirty = false; meta.lastExport = new Date().toISOString(); saveLocal();
     if (fileHandle && filePerm === "granted") await writeFile();
     toast(`Sauvegarde chargée : ${Object.keys(o.series).length} séries.`);
     location.hash = ""; render(); renderSaveBar();
@@ -318,7 +352,7 @@ document.getElementById("jsonfile").addEventListener("change", async e => {
 
 /* Nouvelle bibliothèque vide, enregistrée dans un nouveau fichier .json */
 async function newLibrary(){
-  const fresh = { version:1, savedAt:new Date().toISOString(), series:{} };
+  const fresh = { version:1, description:DATA_DESCRIPTION, savedAt:new Date().toISOString(), series:{} };
   if (CAN_CREATE){
     let h;
     try { h = await window.showSaveFilePicker({ suggestedName:"mes-livres.json", types:[{description:"Bibliothèque",accept:{"application/json":[".json"]}}] }); }
@@ -339,7 +373,7 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.7.1"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.8.0"; // tenir à jour avec CHANGELOG.md
 /* Bas de page : changer de bibliothèque, avec confirmation si des modifications ne sont pas dans un fichier */
 let footConfirm = null;
 function fillFoot(){
@@ -379,6 +413,10 @@ function ago(iso){
 }
 function renderSaveBar(){
   if (conflictOpen) return;
+  if (normalizedChanged && started()){
+    normalizedChanged = false; dirty = true; meta.dirty = true; saveLocal();
+    if (fileHandle && filePerm === "granted"){ clearTimeout(writeTimer); writeTimer = setTimeout(writeFile, 400); }
+  }
   const bar = document.getElementById("savebar"), msg = document.getElementById("savemsg"), act = document.getElementById("saveactions");
   if (!started() && !fileHandle){ bar.className = "savebar hidden"; return; }
   const exportBtn = el("button",{class:"linkbtn",type:"button",onclick:exportJson},"Exporter une copie");
@@ -561,7 +599,7 @@ function fillHome(){
     const nu = unread(s), sub = sub0;
     h.list.append(el("li",null, el("a",{class:"row",href:"#serie-"+id}, cover(s.title),
       el("div",null, el("div",{class:"rtitle",text:s.title}), el("div",{class:"meta"}, el("span",{class:"tag",text:s.cat||""}), sub?el("span",{text:sub}):null),
-        tot && tot > 1 ? el("div",{class:"bar"+(done?" done":"")}, el("i",{style:`width:${pct}%`})) : null),
+      ),
       ui.read === "lu" ? (() => { const nr = (s.albums||[]).filter(a=>a.r).length; return el("div",{class:"count"}, String(nr), el("small",{text:` lu${nr>1?"s":""} sur ${have}`})); })()
         : ui.read === "alire" ? el("div",{class:"count"}, String(nu), el("small",{text:` à lire sur ${have}`}))
         : el("div",{class:"count"+(done?" done":"")}, String(have), tot?el("small",{text:" / "+tot}):el("small",{text:have>1?" tomes":" tome"})))));
