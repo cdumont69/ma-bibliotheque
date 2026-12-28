@@ -379,54 +379,72 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.9.0"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.9.1"; // tenir à jour avec CHANGELOG.md
 /* ---------- Couvertures (Open Library, puis Google Books) ---------- */
 const COVER_DELAY = 1100; // Open Library : environ 1 requête par seconde
 async function getJson(url){
   const c = new AbortController(); const t = setTimeout(()=>c.abort(), 8000);
-  try { const r = await fetch(url,{signal:c.signal}); if (r.status === 404) return {ok:true, json:null}; if (!r.ok) return {ok:false}; return {ok:true, json: await r.json()}; }
-  catch(e){ return {ok:false}; } finally { clearTimeout(t); }
+  try { const r = await fetch(url,{signal:c.signal}); if (r.status === 404) return {ok:true, status:404, json:null}; if (!r.ok) return {ok:false, status:r.status}; return {ok:true, status:r.status, json: await r.json()}; }
+  catch(e){ return {ok:false, status:0}; } finally { clearTimeout(t); }
 }
-/* Renvoie l’URL trouvée, "" si aucune couverture, ou null en cas d’erreur réseau (à réessayer plus tard) */
+/* Google Books refuse les requêtes au-delà d’un quota : on arrête alors de l’interroger jusqu’au rechargement de l’app */
+let googleBlocked = 0; // 0, ou le code d’erreur reçu (429, 403…)
+/* Résultat : {url} trouvée, {url:""} aucune couverture, ou {url:null, why} si un service n’a pas pu répondre (à réessayer plus tard) */
 async function findCover(isbn){
-  if (!navigator.onLine) return null;
+  if (!navigator.onLine) return {url:null, why:"offline"};
   const o = await getJson(`https://openlibrary.org/isbn/${isbn}.json`);
-  if (o.ok && o.json && Array.isArray(o.json.covers)){ const id = o.json.covers.find(x => x > 0); if (id) return `https://covers.openlibrary.org/b/id/${id}-M.jpg`; }
-  const g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+  if (o.ok && o.json && Array.isArray(o.json.covers)){ const id = o.json.covers.find(x => x > 0); if (id) return {url:`https://covers.openlibrary.org/b/id/${id}-M.jpg`}; }
+  let g = {ok:false, status:googleBlocked};
+  if (!googleBlocked){
+    g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+    if (g.status === 429 || g.status === 403) googleBlocked = g.status;
+  }
   const il = g.ok && g.json && g.json.items && g.json.items[0] && g.json.items[0].volumeInfo && g.json.items[0].volumeInfo.imageLinks;
   const u = il && (il.thumbnail || il.smallThumbnail);
-  if (u) return u.replace(/^http:/,"https:").replace("&edge=curl","");
-  if (!o.ok || !g.ok) return null;
-  return "";
+  if (u) return {url: u.replace(/^http:/,"https:").replace("&edge=curl","")};
+  if (o.ok && g.ok) return {url:""};
+  const why = !o.ok && o.status === 0 && !g.ok && g.status === 0 ? "network"
+    : !g.ok ? `Google Books (${g.status ? "code "+g.status : "pas de réponse"})` : `Open Library (${o.status ? "code "+o.status : "pas de réponse"})`;
+  return {url:null, why};
+}
+function whyText(why){
+  if (why === "offline") return "hors connexion";
+  if (why === "network") return "aucun service ne répond";
+  if (/code (429|403)/.test(why)) return why + " : quota de requêtes probablement atteint, réessayez demain";
+  return why + " indisponible";
 }
 const needsCover = a => /^\d{13}$/.test(a.e||"") && typeof a.c !== "string";
-const coverJob = { running:false, stop:false, done:0, found:0, total:0 };
+const coverJob = { running:false, stop:false, done:0, found:0, total:0, skipped:0, why:"", summary:"" };
 async function runCoverJob(){
   if (coverJob.running) return;
   const todo = Object.values(S()).flatMap(s => (s.albums||[]).filter(needsCover));
-  Object.assign(coverJob, { running:true, stop:false, done:0, found:0, total:todo.length });
-  let errors = 0, pending = 0;
+  Object.assign(coverJob, { running:true, stop:false, done:0, found:0, total:todo.length, skipped:0, why:"", summary:"" });
+  let netErrors = 0, pending = 0, interrupted = "";
   fillFoot();
   for (const a of todo){
-    if (coverJob.stop) break;
-    if (!navigator.onLine){ toast("Hors connexion : recherche des couvertures interrompue.", true); break; }
-    const url = await findCover(a.e);
-    if (url === null){ if (++errors >= 5){ toast("Les services de couvertures ne répondent pas. Réessayez plus tard.", true); break; } }
-    else { errors = 0; a.c = url; if (url) coverJob.found++; pending++; }
+    if (coverJob.stop){ interrupted = "arrêtée"; break; }
+    if (!navigator.onLine){ interrupted = "interrompue : hors connexion"; break; }
+    const r = await findCover(a.e);
+    if (r.url === null){
+      coverJob.skipped++; coverJob.why = r.why;
+      if (r.why === "network" || r.why === "offline"){ if (++netErrors >= 5){ interrupted = "interrompue : aucun service ne répond"; break; } }
+    } else { netErrors = 0; a.c = r.url; if (r.url) coverJob.found++; pending++; }
     coverJob.done++;
     if (pending >= 10){ pending = 0; commit(); } else fillFoot();
     await new Promise(r => setTimeout(r, COVER_DELAY));
   }
   coverJob.running = false;
   if (pending) commit();
-  toast(`Couvertures : ${coverJob.found} trouvée${coverJob.found>1?"s":""} sur ${coverJob.done} ouvrage${coverJob.done>1?"s":""} cherché${coverJob.done>1?"s":""}.`);
+  coverJob.summary = `Dernière recherche${interrupted ? " ("+interrupted+")" : ""} : ${coverJob.found} couverture${coverJob.found>1?"s":""} trouvée${coverJob.found>1?"s":""} sur ${coverJob.done} ouvrage${coverJob.done>1?"s":""}.`
+    + (coverJob.skipped ? ` ${coverJob.skipped} à réessayer plus tard (${whyText(coverJob.why)}).` : "");
+  toast(coverJob.summary, !!coverJob.skipped);
   if (home) fillFoot();
 }
 /* Couverture d’un ouvrage qu’on vient d’ajouter */
 async function fetchCoverFor(a){
   if (!needsCover(a)) return;
-  const url = await findCover(a.e);
-  if (url !== null && typeof a.c !== "string"){ a.c = url; commit(); }
+  const r = await findCover(a.e);
+  if (r.url !== null && typeof a.c !== "string"){ a.c = r.url; commit(); }
 }
 
 /* Bas de page : changer de bibliothèque, avec confirmation si des modifications ne sont pas dans un fichier */
@@ -443,9 +461,10 @@ function fillFoot(){
   }
   const guard = action => () => { if (safelySaved()) action(); else { footConfirm = action; fillFoot(); } };
   const missing = Object.values(S()).reduce((t,s)=>t+(s.albums||[]).filter(needsCover).length, 0);
-  if (coverJob.running) f.append(el("div",{class:"coverjob"}, `Recherche des couvertures : ${coverJob.done} / ${coverJob.total}, ${coverJob.found} trouvée${coverJob.found>1?"s":""}.`,
+  if (coverJob.running) f.append(el("div",{class:"coverjob"}, `Recherche des couvertures : ${coverJob.done} / ${coverJob.total}, ${coverJob.found} trouvée${coverJob.found>1?"s":""}${coverJob.skipped ? `, ${coverJob.skipped} à réessayer` : ""}.`,
     el("button",{class:"btn small ghost",type:"button",onclick:()=>{ coverJob.stop = true; }},"Arrêter")));
-  else if (missing) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:runCoverJob},"Chercher les couvertures"),
+  else if (coverJob.summary) f.append(el("div",{class:"coverjob"}, coverJob.summary));
+  if (!coverJob.running && missing) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:runCoverJob},"Chercher les couvertures"),
     `${missing} ouvrage${missing>1?"s":""} avec ISBN pas encore cherché${missing>1?"s":""} (environ ${Math.ceil(missing*COVER_DELAY/60000)} min, à laisser ouvert).`));
   f.append(el("button",{class:"linkbtn",type:"button",onclick:guard(openLibrary)},"Ouvrir une autre bibliothèque"),
            el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"),
@@ -858,8 +877,8 @@ function editForm(id, a){
         const isbn = normalizeIsbn(f.querySelector("[name=e]").value);
         if (!isbn){ err.textContent = "Il faut un ISBN valide pour chercher la couverture."; return; }
         e.target.disabled = true; err.textContent = "";
-        const url = await findCover(isbn); e.target.disabled = false;
-        if (url === null) err.textContent = "Recherche impossible pour l’instant (connexion ?).";
+        const r = await findCover(isbn), url = r.url; e.target.disabled = false;
+        if (url === null) err.textContent = "Recherche impossible pour l’instant : " + whyText(r.why) + ".";
         else if (!url) err.textContent = "Aucune couverture trouvée pour cet ISBN.";
         else f.querySelector("[name=c]").value = url;
       }},"Chercher"))),

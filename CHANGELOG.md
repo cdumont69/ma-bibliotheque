@@ -4,6 +4,13 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.9.1] — 2026-12-28 — cache `bdlib-v15`
+### Fixed
+- Cover search stopping for good after about 780 books: when a service refused to answer (e.g. Google Books quota, code 429), each item counted as an error and the search stopped after 5. Those items are now skipped and left for a later search, and the search goes on through the whole list.
+- Google Books is no longer queried after it refuses with code 429 or 403, until the app is reloaded.
+### Added
+- The result of the last cover search stays visible at the bottom of the home screen, with the reason why some items must be retried (service and error code).
+
 ## [1.9.0] — 2026-12-28 — cache `bdlib-v14`
 ### Added
 - Book covers from Open Library (by ISBN), with Google Books as a fallback. Covers are shown in the series list (first volume with a cover), on series pages, and next to each item on series and author pages; the generated tile is kept when there is no cover.
