@@ -70,6 +70,11 @@ ul.list{list-style:none;margin:0;padding:0}
   display:flex;align-items:flex-end;padding:4px;box-shadow:inset -4px 0 0 rgba(0,0,0,.18)}
 .cover span{font-family:var(--display);font-weight:900;font-stretch:55%;color:#fff;font-size:1.3rem;line-height:.9;text-shadow:1px 1px 0 rgba(0,0,0,.35)}
 .cover.big{width:110px}.cover.big span{font-size:2.6rem}
+.cover{position:relative}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--surface)}
+.abody{display:flex;gap:12px;align-items:flex-start;min-width:0}
+.abody .cover{width:40px;flex:none}
+.coverjob{display:flex;gap:10px;align-items:center;flex-wrap:wrap;width:100%;font-size:.9rem;color:var(--muted)}
 .empty{padding:40px 0;max-width:46ch}
 .empty h2{font-size:1.8rem;font-weight:850;margin-bottom:8px}
 .back{display:inline-block;margin-bottom:16px;color:var(--muted);text-decoration:none;font-weight:600}
@@ -208,7 +213,8 @@ const DATA_DESCRIPTION = {
   "albums[].p": "Price in euros (number), or null.",
   "albums[].x": "Date added (YYYY-MM-DD).",
   "albums[].r": "Read: true or false.",
-  "albums[].o": "Owned: true or false (false = borrowed, to buy, etc.). Always written explicitly."
+  "albums[].o": "Owned: true or false (false = borrowed, to buy, etc.). Always written explicitly.",
+  "albums[].c": "Cover image URL (Open Library, or Google Books as a fallback). \"\" = searched, no cover found. Field absent = not searched yet."
 };
 let normalizedChanged = false;
 /* Met le fichier au format courant : description à jour, possession toujours explicite */
@@ -373,7 +379,56 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.8.0"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.9.0"; // tenir à jour avec CHANGELOG.md
+/* ---------- Couvertures (Open Library, puis Google Books) ---------- */
+const COVER_DELAY = 1100; // Open Library : environ 1 requête par seconde
+async function getJson(url){
+  const c = new AbortController(); const t = setTimeout(()=>c.abort(), 8000);
+  try { const r = await fetch(url,{signal:c.signal}); if (r.status === 404) return {ok:true, json:null}; if (!r.ok) return {ok:false}; return {ok:true, json: await r.json()}; }
+  catch(e){ return {ok:false}; } finally { clearTimeout(t); }
+}
+/* Renvoie l’URL trouvée, "" si aucune couverture, ou null en cas d’erreur réseau (à réessayer plus tard) */
+async function findCover(isbn){
+  if (!navigator.onLine) return null;
+  const o = await getJson(`https://openlibrary.org/isbn/${isbn}.json`);
+  if (o.ok && o.json && Array.isArray(o.json.covers)){ const id = o.json.covers.find(x => x > 0); if (id) return `https://covers.openlibrary.org/b/id/${id}-M.jpg`; }
+  const g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+  const il = g.ok && g.json && g.json.items && g.json.items[0] && g.json.items[0].volumeInfo && g.json.items[0].volumeInfo.imageLinks;
+  const u = il && (il.thumbnail || il.smallThumbnail);
+  if (u) return u.replace(/^http:/,"https:").replace("&edge=curl","");
+  if (!o.ok || !g.ok) return null;
+  return "";
+}
+const needsCover = a => /^\d{13}$/.test(a.e||"") && typeof a.c !== "string";
+const coverJob = { running:false, stop:false, done:0, found:0, total:0 };
+async function runCoverJob(){
+  if (coverJob.running) return;
+  const todo = Object.values(S()).flatMap(s => (s.albums||[]).filter(needsCover));
+  Object.assign(coverJob, { running:true, stop:false, done:0, found:0, total:todo.length });
+  let errors = 0, pending = 0;
+  fillFoot();
+  for (const a of todo){
+    if (coverJob.stop) break;
+    if (!navigator.onLine){ toast("Hors connexion : recherche des couvertures interrompue.", true); break; }
+    const url = await findCover(a.e);
+    if (url === null){ if (++errors >= 5){ toast("Les services de couvertures ne répondent pas. Réessayez plus tard.", true); break; } }
+    else { errors = 0; a.c = url; if (url) coverJob.found++; pending++; }
+    coverJob.done++;
+    if (pending >= 10){ pending = 0; commit(); } else fillFoot();
+    await new Promise(r => setTimeout(r, COVER_DELAY));
+  }
+  coverJob.running = false;
+  if (pending) commit();
+  toast(`Couvertures : ${coverJob.found} trouvée${coverJob.found>1?"s":""} sur ${coverJob.done} ouvrage${coverJob.done>1?"s":""} cherché${coverJob.done>1?"s":""}.`);
+  if (home) fillFoot();
+}
+/* Couverture d’un ouvrage qu’on vient d’ajouter */
+async function fetchCoverFor(a){
+  if (!needsCover(a)) return;
+  const url = await findCover(a.e);
+  if (url !== null && typeof a.c !== "string"){ a.c = url; commit(); }
+}
+
 /* Bas de page : changer de bibliothèque, avec confirmation si des modifications ne sont pas dans un fichier */
 let footConfirm = null;
 function fillFoot(){
@@ -387,6 +442,11 @@ function fillFoot(){
     return;
   }
   const guard = action => () => { if (safelySaved()) action(); else { footConfirm = action; fillFoot(); } };
+  const missing = Object.values(S()).reduce((t,s)=>t+(s.albums||[]).filter(needsCover).length, 0);
+  if (coverJob.running) f.append(el("div",{class:"coverjob"}, `Recherche des couvertures : ${coverJob.done} / ${coverJob.total}, ${coverJob.found} trouvée${coverJob.found>1?"s":""}.`,
+    el("button",{class:"btn small ghost",type:"button",onclick:()=>{ coverJob.stop = true; }},"Arrêter")));
+  else if (missing) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:runCoverJob},"Chercher les couvertures"),
+    `${missing} ouvrage${missing>1?"s":""} avec ISBN pas encore cherché${missing>1?"s":""} (environ ${Math.ceil(missing*COVER_DELAY/60000)} min, à laisser ouvert).`));
   f.append(el("button",{class:"linkbtn",type:"button",onclick:guard(openLibrary)},"Ouvrir une autre bibliothèque"),
            el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"),
            el("span",{class:"legend",style:"margin:0;margin-left:auto",text:"Version "+APP_VERSION}));
@@ -472,7 +532,19 @@ const tomeNum = t => /^\d+(\.\d+)?$/.test(String(t||"").trim()) ? parseFloat(t) 
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 const SWATCHES = [["#0089AD","rgba(0,30,60,.30)"],["#C8006A","rgba(60,0,30,.30)"],["#E0A800","rgba(120,60,0,.30)"],["#1A2238","rgba(255,255,255,.14)"],["#0B7A55","rgba(0,40,20,.30)"],["#5A3FA8","rgba(20,0,60,.30)"],["#D2481C","rgba(70,10,0,.30)"]];
 function initials(t){ const w = String(t).replace(/^(les?|la|the)\s+|^l[’']\s*/i,"").split(/[\s\-:]+/).map(x=>x.replace(/[^\p{L}\p{N}]/gu,"")).filter(Boolean); return (w.length>1 ? w[0][0]+w[1][0] : (w[0]||"?").slice(0,2)).toUpperCase(); }
-function cover(title, big){ const [c,d] = SWATCHES[hash(title)%SWATCHES.length]; const n = el("div",{class:"cover"+(big?" big":""),"aria-hidden":"true"}, el("span",{text:initials(title)})); n.style.setProperty("--c",c); n.style.setProperty("--d",d); return n; }
+function cover(title, big, url){
+  const [c,d] = SWATCHES[hash(title)%SWATCHES.length];
+  const n = el("div",{class:"cover"+(big?" big":""),"aria-hidden":"true"}, el("span",{text:initials(title)}));
+  n.style.setProperty("--c",c); n.style.setProperty("--d",d);
+  if (url){ const img = el("img",{src:url,alt:"",loading:"lazy",decoding:"async",referrerpolicy:"no-referrer"}); img.onerror = () => img.remove(); n.append(img); }
+  return n;
+}
+/* Couverture d’une série : celle du premier tome qui en a une */
+function seriesCoverUrl(s){
+  const al = (s.albums||[]).filter(a=>a.c).sort((a,b)=>tomeNum(a.t)-tomeNum(b.t));
+  return al.length ? al[0].c : "";
+}
+function thumb(a, title){ return a.c ? cover(title, false, a.c) : null; }
 const S = () => data.series;
 const isOwned = a => a.o !== false;
 const toRead = a => !a.r; // tous les ouvrages non lus, détenus ou non
@@ -597,7 +669,7 @@ function fillHome(){
     const authors = [...new Set((s.albums||[]).flatMap(a=>splitAuthors(a.a)))];
     const sub0 = s.cat === "Livres" && authors.length ? authors.slice(0,2).join(", ") + (authors.length>2?"…":"") : s.pub;
     const nu = unread(s), sub = sub0;
-    h.list.append(el("li",null, el("a",{class:"row",href:"#serie-"+id}, cover(s.title),
+    h.list.append(el("li",null, el("a",{class:"row",href:"#serie-"+id}, cover(s.title, false, seriesCoverUrl(s)),
       el("div",null, el("div",{class:"rtitle",text:s.title}), el("div",{class:"meta"}, el("span",{class:"tag",text:s.cat||""}), sub?el("span",{text:sub}):null),
       ),
       ui.read === "lu" ? (() => { const nr = (s.albums||[]).filter(a=>a.r).length; return el("div",{class:"count"}, String(nr), el("small",{text:` lu${nr>1?"s":""} sur ${have}`})); })()
@@ -626,7 +698,7 @@ function renderAuthor(key){
     for (const a of g.list.slice().sort((x,y)=>tomeNum(x.t)-tomeNum(y.t))){
       const details = [a.d?fmtDate(a.d):"", splitAuthors(a.a).filter(n=>slug(n)!==key).length ? "avec "+splitAuthors(a.a).filter(n=>slug(n)!==key).join(", ") : ""].filter(Boolean);
       body.append(el("div",{class:"alb"}, el("div",{class:"tno",text:Number.isFinite(tomeNum(a.t))?a.t:"–"}),
-        el("div",null, el("div",{class:"aname",text:a.n || (a.t?`Tome ${a.t}`:g.s.title)}), el("div",{class:"meta"}, details.map(t=>el("span",{text:t})))),
+        el("div",{class:"abody"}, thumb(a, g.s.title), el("div",null, el("div",{class:"aname",text:a.n || (a.t?`Tome ${a.t}`:g.s.title)}), el("div",{class:"meta"}, details.map(t=>el("span",{text:t}))))),
         el("div",{class:"aact"}, el("label",{class:"readbox"}, el("input",{type:"checkbox",checked:!!a.r,onchange:e=>{ a.r = e.target.checked; commit(); }}), "Lu"))));
     }
   }
@@ -666,7 +738,7 @@ function buildDetail(id){
 }
 function fillDetail(id){
   const d = detail, s = S()[id];
-  d.cover.replaceChildren(cover(s.title, true)); d.title.textContent = s.title;
+  d.cover.replaceChildren(cover(s.title, true, seriesCoverUrl(s))); d.title.textContent = s.title;
   d.meta.replaceChildren(...[el("span",{class:"tag",text:s.cat||""}), s.pub?el("span",{text:s.pub}):null, s.type?el("span",{text:s.type}):null, s.coll?el("span",{text:"Collection "+s.coll}):null].filter(Boolean));
   const tot = target(s), have = owned(s);
   d.big.replaceChildren(String(have), el("small",{text: tot ? ` sur ${tot} tome${tot>1?"s":""}` : (have>1?" tomes":" tome")}));
@@ -718,7 +790,7 @@ function fillDetail(id){
     draw(false);
     const details = [a.d?fmtDate(a.d):"", a.a||"", a.e?"EAN "+a.e:"", fmtPrice(a.p)].filter(Boolean);
     d.list.append(el("div",{class:"alb"+(isOwned(a)?"":" notheld")}, el("div",{class:"tno",text:Number.isFinite(tomeNum(a.t))?a.t:"–"}),
-      el("div",null, el("div",{class:"aname",text:a.n || (a.t?`Tome ${a.t}`:s.title)}), el("div",{class:"meta"}, details.map(t=>el("span",{text:t})))), act));
+      el("div",{class:"abody"}, thumb(a, s.title), el("div",null, el("div",{class:"aname",text:a.n || (a.t?`Tome ${a.t}`:s.title)}), el("div",{class:"meta"}, details.map(t=>el("span",{text:t}))))), act));
   }
   if (!d.confirmDelete) d.danger.replaceChildren(el("button",{class:"linkbtn",type:"button",onclick:()=>{d.confirmDelete=true; fillDetail(id);}},"Supprimer la série"));
   else d.danger.replaceChildren(el("div",{class:"confirm"}, el("span",{text:`Supprimer « ${s.title} » et ses ${s.albums.length} ouvrage${s.albums.length>1?"s":""} ?`}),
@@ -751,6 +823,9 @@ function editForm(id, a){
         if (destOneShot){ err.textContent = `Une série « ${ds.title} » existe déjà : indiquez-la dans le champ Série.`; return; }
       }
       const price = parseFloat(String(fd.get("p")||"").replace(",","."));
+      const cv = String(fd.get("c")||"").trim();
+      if (cv && !/^https:\/\//.test(cv)){ err.textContent = "L’adresse de la couverture doit commencer par https://"; return; }
+      if (cv || typeof a.c === "string" || ean !== a.e) a.c = cv; if (ean !== a.e && !cv) delete a.c;
       Object.assign(a, { t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null });
       d.editing = null;
       if (destId === id){
@@ -778,6 +853,16 @@ function editForm(id, a){
     el("label",{class:"wide"},"Série", el("input",{name:"series",list:"serieslist-edit",autocomplete:"off",value:oneShot?"":s.title,placeholder:"Laisser vide pour un livre seul"})),
     el("datalist",{id:"serieslist-edit"}, titles.map(x=>el("option",{value:x}))),
     el("label",null,"Catégorie", el("select",{name:"cat"}, CATS.map(c=>el("option",{value:c,selected:c===s.cat},c)))),
+    el("label",{class:"full"},"Couverture (adresse de l’image, vide = aucune)", el("span",{class:"eanrow"}, el("input",{name:"c",type:"url",autocomplete:"off",value:a.c||""}),
+      el("button",{class:"btn small ghost",type:"button",onclick:async e=>{
+        const isbn = normalizeIsbn(f.querySelector("[name=e]").value);
+        if (!isbn){ err.textContent = "Il faut un ISBN valide pour chercher la couverture."; return; }
+        e.target.disabled = true; err.textContent = "";
+        const url = await findCover(isbn); e.target.disabled = false;
+        if (url === null) err.textContent = "Recherche impossible pour l’instant (connexion ?).";
+        else if (!url) err.textContent = "Aucune couverture trouvée pour cet ISBN.";
+        else f.querySelector("[name=c]").value = url;
+      }},"Chercher"))),
     err,
     el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Enregistrer"), el("button",{class:"btn ghost",type:"button",onclick:cancel},"Annuler")));
   f.addEventListener("keydown", e => { if (e.key === "Escape") cancel(); });
@@ -798,7 +883,7 @@ function openAdd(tome){
       const price = parseFloat(String(fd.get("p")||"").replace(",","."));
       const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r") };
       nb.o = !!fd.get("o");
-      cur.push(nb);
+      cur.push(nb); setTimeout(()=>fetchCoverFor(nb), 0);
       d.formBox.replaceChildren(); commit(); toast(t ? `Tome ${t} ajouté.` : "Album ajouté.");
     }},
     el("label",null,"Tome", el("input",{name:"t",type:"text",inputmode:"numeric",value:tome??"",autocomplete:"off"})),
@@ -1005,7 +1090,7 @@ async function showAddForm(isbn){
       if (ean && !isbn){ const dup = findByEan(ean); if (dup){ err.textContent = `Cet ISBN est déjà dans la bibliothèque : ${dup.s.title}.`; return; } }
       const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r") };
       nb.o = !!fd.get("o");
-      S()[id].albums.push(nb);
+      S()[id].albums.push(nb); setTimeout(()=>fetchCoverFor(nb), 0);
       close(); commit(); toast(`Ajouté : ${n || S()[id].title}.`); location.hash = "serie-"+id;
     }},
     isbn ? el("p",{class:"full",style:"margin:0"}, el("strong",{text:"ISBN "+isbn}), " : pas encore dans votre bibliothèque.") : el("p",{class:"full",style:"margin:0"}, el("strong",{text:"Ajouter un ouvrage"})),

@@ -1,14 +1,17 @@
 /* Service worker : rend l’application utilisable hors connexion. */
-const VERSION = "bdlib-v13";
+const VERSION = "bdlib-v14";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./icon.svg"];
 const RUNTIME = "bdlib-runtime-v1";
+const COVERS = "bdlib-covers-v1";
+const COVER_HOSTS = ["covers.openlibrary.org", "archive.org", "books.google.com", "books.googleusercontent.com"];
+const isCoverHost = h => COVER_HOSTS.some(c => h === c || h.endsWith("." + c));
 const RUNTIME_HOSTS = ["cdn.jsdelivr.net", "tessdata.projectnaptha.com", "fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== RUNTIME).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== RUNTIME && k !== COVERS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", e => {
   const req = e.request;
@@ -33,6 +36,17 @@ self.addEventListener("fetch", e => {
       if (res.ok || res.type === "opaque") cache.put(req, res.clone());
       return res;
     }));
+  }
+  // Couvertures : gardées après le premier affichage, pour le hors connexion
+  if (isCoverHost(url.hostname)) {
+    e.respondWith(caches.open(COVERS).then(async cache => {
+      const cached = await cache.match(req);
+      if (cached) return cached;
+      const res = await fetch(req);
+      if (res.ok || res.type === "opaque") cache.put(req, res.clone());
+      return res;
+    }));
+    return;
   }
   // Recherches d’infos (Google Books, Open Library) : réseau uniquement
 });

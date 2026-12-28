@@ -4,6 +4,15 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.9.0] — 2026-12-28 — cache `bdlib-v14`
+### Added
+- Book covers from Open Library (by ISBN), with Google Books as a fallback. Covers are shown in the series list (first volume with a cover), on series pages, and next to each item on series and author pages; the generated tile is kept when there is no cover.
+- "Chercher les couvertures" button at the bottom of the home screen: searches every item with an ISBN not searched yet, about one per second (Open Library rate limit), with progress and a stop button. Results are saved every 10 items.
+- Automatic cover search for items added with an ISBN.
+- Cover URL field in the edit form, with a "Chercher" button; it can be filled by hand or emptied.
+- `albums[].c` field in the file description.
+- Covers cached by the service worker once displayed, so they also show offline.
+
 ## [1.8.0] — 2026-12-28 — cache `bdlib-v13`
 ### Added
 - `description` block at the top of every library file, documenting each field of the format. Written when a library is created and added to existing files when they are opened (kept up to date on every save).
