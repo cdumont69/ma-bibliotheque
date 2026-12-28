@@ -4,6 +4,16 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.11.0] — 2026-12-28 — cache `bdlib-v18`
+### Added
+- Number of volumes updated from the Internet: for each series (standalone books excluded), the app searches French editions on Open Library, then Google Books, keeps the highest volume number whose title starts with the series name, and sets the series total to the maximum of that number and the current total.
+- Safeguards against wrong numbers: editions such as box sets, complete editions, specials, films, artbooks, guides or novels are ignored, as well as numbers far above what is known for the series.
+- Manual lock: lowering by hand a total that was set automatically locks the series; the online update then leaves it alone. A "Réautoriser" link on the series page removes the lock.
+- List of the series whose total was changed, shown after the update.
+- `totalAuto` and `totalLock` series fields (always written explicitly), documented in the file description.
+### Changed
+- "Chercher les couvertures" becomes "Mettre à jour depuis Internet": missing covers first, then the number of volumes of every series. The button stays available even when all covers have been searched.
+
 ## [1.10.1] — 2026-12-28 — cache `bdlib-v17`
 ### Changed
 - ISBN lookup now queries Open Library first. Google Books is only queried when the title, the authors or the cover are still missing, to save its daily quota. As a result, the price (only provided by Google Books) is filled less often.
