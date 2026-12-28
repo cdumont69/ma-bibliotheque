@@ -1,0 +1,91 @@
+# Changelog — Mes Livres
+
+All notable changes to this app are listed here, newest first.
+Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
+The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
+
+## [1.7.1] — 2026-12-28
+### Added
+- `CHANGELOG.md` (this file), with the full history of the project.
+- App version shown at the bottom of the home screen, to check which release is installed.
+
+## [1.7.0] — 2026-12-28 — cache `bdlib-v11`
+### Added
+- "À lire" (to read) filter chip next to the category chips. It combines with a category; "À lire" and "Lu" are mutually exclusive; "Tout" resets every filter.
+### Removed
+- "À lire" entry in the sort menu (replaced by the filter chip).
+
+## [1.6.3] — 2026-12-28 — cache `bdlib-v10`
+### Changed
+- Ownership is always written explicitly (`o: true` / `o: false`) when an item is added or the "Détenu" box is toggled. No more implicit default.
+
+## [1.6.2] — 2026-12-28 — cache `bdlib-v9`
+### Changed
+- "À lire" now counts every unread item, owned or not (borrowed, to buy…).
+
+## [1.6.1] — 2026-12-28 — cache `bdlib-v8`
+### Changed
+- Every item counts in "X sur Y tomes", progress bars, totals and the "Plus de tomes" sort, owned or not. "Détenu" only changes how the item is displayed.
+
+## [1.6.0] — 2026-12-28 — cache `bdlib-v7`
+### Added
+- "Détenu" (owned) checkbox for each item, next to "Lu", also in the add forms (checked by default). Non-owned items are greyed out in the list and outlined in the volume strip.
+- "Tout marquer lu" / "Tout marquer non lu" button on each series page.
+- "À lire" sort option and "à lire" total in the header counters.
+### Fixed
+- Edit form overflowing the screen on phones: fields now stack full-width on narrow screens.
+
+## [1.5.0] — 2026-12-27 — cache `bdlib-v6`
+### Added
+- Edit a volume or book: number, title, authors, ISBN, date, price, series and category. Tapping an owned number in the volume strip opens its edit form.
+- Moving an item to another (existing or new) series; an emptied series is deleted automatically.
+- Read volumes shown in green in the volume strip.
+### Fixed
+- Cover initials ignore punctuation ("Darkness (USA)" showed "D(").
+
+## [1.4.0] — 2026-12-27 — cache `bdlib-v5`
+### Added
+- "Lu" (read) filter chip, combinable with a category.
+- "lus" total in the header counters.
+### Changed
+- App renamed "Mes Livres" (title, home screen name, default file `mes-livres.json`).
+### Removed
+- "Nouvelle série" button: series are created automatically when an item is added.
+
+## [1.3.0] — 2026-12-27 — cache `bdlib-v4`
+### Changed
+- New "bookshelf" logo (rounded, maskable and Apple touch icons, plus `icon.svg` favicon).
+
+## [1.2.0] — 2026-12-27 — cache `bdlib-v3`
+### Added
+- Welcome screen: create a new empty library (new `.json` file) or open an existing one.
+- Home footer links: "Ouvrir une autre bibliothèque" and "Créer une nouvelle bibliothèque", with a confirmation when unsaved changes would be lost.
+### Removed
+- Bubble CSV import.
+
+## [1.1.0] — 2026-12-27 — cache `bdlib-v2`
+### Added
+- "Livres" category and filter.
+- "Par auteur" (by author) view, with author pages grouping items by series.
+- "Ajouter à la main" form; the series field is optional (a standalone book becomes a one-shot).
+### Fixed
+- The word "null" displayed on series pages when a field was empty.
+
+## [1.0.0] — 2026-12-27 — cache `bdlib-v1`
+### Added
+- Installable PWA (manifest, service worker, icons) hosted on GitHub Pages; works offline.
+- ISBN scanner: camera barcode detection, "ISBN …" text recognition (OCR), manual entry. ISBN-10 converted to ISBN-13, checksum validated.
+- Online lookup of book details (Google Books, then Open Library).
+- "Already in your library" check after a scan.
+- Share-to-Drive export on mobile.
+### Changed
+- Library data no longer embedded in the page: it lives in a `.json` file in Google Drive.
+
+## [0.2.0] — 2026-12-27
+### Added
+- Offline single-file HTML version, run from Google Drive for desktop.
+- Saving to a `.json` file (automatic in Chrome/Edge, manual export elsewhere), local browser copy, conflict prompt between file and browser versions.
+
+## [0.1.0] — 2026-12-27
+### Added
+- First version as a claude.ai artifact: series list from the Bubble export, search, category filters, sorts, series pages with volume strip, add/remove volumes and series, read status.

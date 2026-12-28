@@ -24,7 +24,7 @@
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--body);-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
-.wrap{max-width:880px;margin:0 auto;padding:16px 20px 64px}
+.wrap{max-width:880px;margin:0 auto;padding:16px 20px 64px;overflow-x:clip}
 h1,h2{font-family:var(--display);margin:0;line-height:1.05}
 /* Save bar */
 .savebar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.9rem}
@@ -49,6 +49,8 @@ h1,h2{font-family:var(--display);margin:0;line-height:1.05}
 .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .chip-read{border-color:var(--ok);color:var(--ok)}
 .chip-read::before{content:"✓ "}
+.chip-toread{border-color:var(--magenta);color:var(--magenta)}
+.chip-toread[aria-pressed="true"]{background:var(--magenta);border-color:var(--magenta);color:#fff}
 .chip-read[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
 select{padding:8px 10px;border:1.5px solid var(--line);background:var(--surface);border-radius:3px}
 ul.list{list-style:none;margin:0;padding:0}
@@ -91,10 +93,17 @@ button.vol:not(.own):hover{border-color:var(--magenta);color:var(--magenta)}
 .readbox{display:flex;align-items:center;gap:5px;font-size:.88rem;color:var(--muted);cursor:pointer}
 .readbox input{width:18px;height:18px;accent-color:var(--ok)}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
-form.panel{background:var(--surface);border:1.5px solid var(--line);border-radius:3px;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
-form.panel label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:600}
-form.panel input,form.panel select{padding:8px 10px;border:1.5px solid var(--line);background:var(--paper);border-radius:3px;font-weight:400;font-size:1rem}
+form.panel{background:var(--surface);border:1.5px solid var(--line);border-radius:3px;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:12px;max-width:100%;min-width:0}
+form.panel label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:600;min-width:0}
+form.panel .wide{grid-column:span 2}
+form.panel .checks{display:flex;gap:18px;flex-wrap:wrap}
+form.panel .checks label{flex-direction:row}
+form.panel input:not([type=checkbox]),form.panel select{width:100%;min-width:0;padding:8px 10px;border:1.5px solid var(--line);background:var(--paper);border-radius:3px;font-weight:400;font-size:1rem}
 form.panel .full{grid-column:1/-1}
+@media (max-width:560px){ form.panel{grid-template-columns:1fr 1fr;padding:12px} form.panel .wide{grid-column:1/-1} form.panel > label:not(.half){grid-column:1/-1} form.panel .eanrow{min-width:0} }
+.alb.notheld .aname,.alb.notheld .tno{opacity:.55}
+.vol.own.notheld{background:transparent;color:var(--ink);border:2px solid var(--ink)}
+.vol.own.notheld.read{color:var(--ok);border-color:var(--ok)}
 form.panel .actions{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .err{color:var(--danger);font-size:.9rem}
 .inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -330,6 +339,7 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
+const APP_VERSION = "1.7.1"; // tenir à jour avec CHANGELOG.md
 /* Bas de page : changer de bibliothèque, avec confirmation si des modifications ne sont pas dans un fichier */
 let footConfirm = null;
 function fillFoot(){
@@ -344,7 +354,8 @@ function fillFoot(){
   }
   const guard = action => () => { if (safelySaved()) action(); else { footConfirm = action; fillFoot(); } };
   f.append(el("button",{class:"linkbtn",type:"button",onclick:guard(openLibrary)},"Ouvrir une autre bibliothèque"),
-           el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"));
+           el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"),
+           el("span",{class:"legend",style:"margin:0;margin-left:auto",text:"Version "+APP_VERSION}));
 }
 function renderWelcome(){
   lastView = "welcome"; document.title = "Mes Livres";
@@ -403,7 +414,7 @@ window.addEventListener("beforeunload", e => {
 
 /* ===================== UI ===================== */
 const app = document.getElementById("app");
-const ui = { q:"", cat:"all", read:false, sort:"az", asort:"az", view:"series" };
+const ui = { q:"", cat:"all", read:"", sort:"az", asort:"az", view:"series" };
 try { const v = localStorage.getItem("bdlib:view"); if (v === "authors") ui.view = "authors"; } catch(e){}
 const el = (tag, attrs, ...kids) => {
   const n = document.createElement(tag);
@@ -425,7 +436,10 @@ const SWATCHES = [["#0089AD","rgba(0,30,60,.30)"],["#C8006A","rgba(60,0,30,.30)"
 function initials(t){ const w = String(t).replace(/^(les?|la|the)\s+|^l[’']\s*/i,"").split(/[\s\-:]+/).map(x=>x.replace(/[^\p{L}\p{N}]/gu,"")).filter(Boolean); return (w.length>1 ? w[0][0]+w[1][0] : (w[0]||"?").slice(0,2)).toUpperCase(); }
 function cover(title, big){ const [c,d] = SWATCHES[hash(title)%SWATCHES.length]; const n = el("div",{class:"cover"+(big?" big":""),"aria-hidden":"true"}, el("span",{text:initials(title)})); n.style.setProperty("--c",c); n.style.setProperty("--d",d); return n; }
 const S = () => data.series;
-const owned = s => (s.albums||[]).length;
+const isOwned = a => a.o !== false;
+const toRead = a => !a.r; // tous les ouvrages non lus, détenus ou non
+const owned = s => (s.albums||[]).length; // tous les ouvrages, détenus ou non
+const unread = s => (s.albums||[]).filter(toRead).length;
 const target = s => Number(s.total) > 0 ? Number(s.total) : null;
 const fmtDate = d => { if(!d) return ""; const [y,m,dd]=d.split("-"); return dd&&m ? `${dd}/${m}/${y}` : d; };
 const fmtPrice = p => p==null||p==="" ? "" : Number(p).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
@@ -442,8 +456,9 @@ let home = null;
 function buildHome(){
   const search = el("input",{class:"search",type:"search",placeholder:"Chercher un titre, un auteur, un éditeur…","aria-label":"Chercher",oninput:e=>{ui.q=e.target.value; fillHome();}});
   const chips = el("div",{class:"chips",role:"group","aria-label":"Catégorie"},
-    [["all","Tout"],["Livres","Livres"],["BD","BD"],["Mangas","Mangas"],["Comics","Comics"]].map(([v,l]) => el("button",{class:"chip",type:"button","data-v":v,onclick:()=>{ ui.cat=v; if (v==="all") ui.read=false; fillHome(); }},l)),
-    el("button",{class:"chip chip-read",type:"button","data-read":"1",onclick:()=>{ ui.read=!ui.read; fillHome(); }},"Lu"));
+    [["all","Tout"],["Livres","Livres"],["BD","BD"],["Mangas","Mangas"],["Comics","Comics"]].map(([v,l]) => el("button",{class:"chip",type:"button","data-v":v,onclick:()=>{ ui.cat=v; if (v==="all") ui.read=""; fillHome(); }},l)),
+    el("button",{class:"chip chip-toread",type:"button","data-read":"alire",onclick:()=>{ ui.read = ui.read==="alire" ? "" : "alire"; fillHome(); }},"À lire"),
+    el("button",{class:"chip chip-read",type:"button","data-read":"lu",onclick:()=>{ ui.read = ui.read==="lu" ? "" : "lu"; fillHome(); }},"Lu"));
   const sort = el("select",{"aria-label":"Trier",onchange:e=>{ if (ui.view==="authors") ui.asort=e.target.value; else ui.sort=e.target.value; fillHome();}});
   const views = el("div",{class:"seg",role:"group","aria-label":"Affichage"},
     [["series","Par série"],["authors","Par auteur"]].map(([v,l]) => el("button",{type:"button","data-v":v,onclick:()=>{ ui.view=v; try{localStorage.setItem("bdlib:view",v);}catch(e){} fillHome(); }},l)));
@@ -460,12 +475,13 @@ function filtered(){
   const q = norm(ui.q).trim();
   let arr = Object.entries(S()).map(([id,s])=>({id,s}));
   if (ui.cat !== "all") arr = arr.filter(({s}) => s.cat === ui.cat);
-  if (ui.read) arr = arr.filter(({s}) => (s.albums||[]).some(a => a.r));
+  if (ui.read === "lu") arr = arr.filter(({s}) => (s.albums||[]).some(a => a.r));
+  if (ui.read === "alire") arr = arr.filter(({s}) => (s.albums||[]).some(toRead));
   if (q) arr = arr.filter(({s}) => norm(s.title).includes(q) || norm(s.pub).includes(q) || (s.albums||[]).some(a => norm(a.a).includes(q) || norm(a.n).includes(q) || String(a.e||"").includes(q)));
   const az = (a,b) => a.s.title.localeCompare(b.s.title,"fr",{sensitivity:"base"});
   const ratio = s => target(s) ? owned(s)/target(s) : 1;
   const lastAdd = s => (s.albums||[]).reduce((m,a)=>(a.x||"")>m?a.x:m, s.created||"");
-  const sorts = { az, za:(a,b)=>-az(a,b), most:(a,b)=>owned(b.s)-owned(a.s)||az(a,b), progress:(a,b)=>ratio(a.s)-ratio(b.s)||az(a,b), recent:(a,b)=>lastAdd(b.s).localeCompare(lastAdd(a.s))||az(a,b) };
+  const sorts = { az, za:(a,b)=>-az(a,b), most:(a,b)=>owned(b.s)-owned(a.s)||az(a,b), progress:(a,b)=>ratio(a.s)-ratio(b.s)||az(a,b), toread:(a,b)=>unread(b.s)-unread(a.s)||az(a,b), recent:(a,b)=>lastAdd(b.s).localeCompare(lastAdd(a.s))||az(a,b) };
   return arr.sort(sorts[ui.sort]);
 }
 /* ---------- Auteurs ---------- */
@@ -481,10 +497,11 @@ function buildAuthors(){
 }
 function filteredAuthors(){
   const q = norm(ui.q).trim();
-  let arr = [...buildAuthors().values()].map(au => ({...au, items: au.items.filter(it => (ui.cat==="all" || it.s.cat===ui.cat) && (!ui.read || it.a.r))})).filter(au=>au.items.length);
+  let arr = [...buildAuthors().values()].map(au => ({...au, items: au.items.filter(it => (ui.cat==="all" || it.s.cat===ui.cat) && (!ui.read || (ui.read==="lu" ? it.a.r : toRead(it.a))))})).filter(au=>au.items.length);
   if (q) arr = arr.filter(au => norm(au.name).includes(q) || au.items.some(it => norm(it.s.title).includes(q) || norm(it.a.n).includes(q)));
   const az = (a,b) => sortName(a.name).localeCompare(sortName(b.name),"fr");
-  const sorts = { az, za:(a,b)=>-az(a,b), most:(a,b)=>b.items.length-a.items.length||az(a,b) };
+  const ur = au => au.items.filter(it=>toRead(it.a)).length;
+  const sorts = { az, za:(a,b)=>-az(a,b), most:(a,b)=>b.items.length-a.items.length||az(a,b), toread:(a,b)=>ur(b)-ur(a)||az(a,b) };
   return arr.sort(sorts[ui.asort] || az);
 }
 function avatar(name){
@@ -502,8 +519,9 @@ function fillHome(){
   const byCat = c => all.filter(s=>s.cat===c).reduce((t,s)=>t+owned(s),0);
   h.tally.replaceChildren(el("span",null, el("b",{text:n}), n>1?"ouvrages":"ouvrage"), el("span",null, el("b",{text:all.length}), all.length>1?"séries":"série"),
     ...["Livres","BD","Mangas","Comics"].filter(c=>byCat(c)).map(c=>el("span",null, el("b",{text:byCat(c)}), c)),
-    el("span",null, el("b",{text:all.reduce((t,s)=>t+(s.albums||[]).filter(a=>a.r).length,0)}), "lus"));
-  [...h.chips.children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.read ? ui.read : (b.dataset.v==="all" ? ui.cat==="all" && !ui.read : b.dataset.v===ui.cat))));
+    el("span",null, el("b",{text:all.reduce((t,s)=>t+(s.albums||[]).filter(a=>a.r).length,0)}), "lus"),
+    el("span",null, el("b",{text:all.reduce((t,s)=>t+unread(s),0)}), "à lire"));
+  [...h.chips.children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.read ? ui.read===b.dataset.read : (b.dataset.v==="all" ? ui.cat==="all" && !ui.read : b.dataset.v===ui.cat))));
   [...h.views.children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v===ui.view)));
   if (sortMode !== ui.view){
     sortMode = ui.view;
@@ -522,28 +540,30 @@ function fillHome(){
   }
   if (ui.view === "authors"){
     const rows = filteredAuthors();
-    if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text: ui.read ? "Aucun ouvrage lu ne correspond à ces filtres." : "Aucun auteur ne correspond à cette recherche."})));
+    if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text: ui.read ? (ui.read==="lu" ? "Aucun ouvrage lu ne correspond à ces filtres." : "Aucun ouvrage à lire ne correspond à ces filtres.") : "Aucun auteur ne correspond à cette recherche."})));
     for (const au of rows){
       const nSeries = new Set(au.items.map(it=>it.id)).size;
       const cats = [...new Set(au.items.map(it=>it.s.cat).filter(Boolean))];
       h.list.append(el("li",null, el("a",{class:"row",href:"#auteur-"+au.key}, avatar(au.name),
         el("div",null, el("div",{class:"rtitle",text:au.name}),
           el("div",{class:"meta"}, cats.map(c=>el("span",{class:"tag",text:c})), el("span",{text:plural(nSeries,"série","séries")}))),
-        el("div",{class:"count"}, String(au.items.length), el("small",{text: ui.read ? (au.items.length>1?" lus":" lu") : (au.items.length>1?" ouvrages":" ouvrage")})))));
+        el("div",{class:"count"}, String(au.items.length), el("small",{text: ui.read==="lu" ? (au.items.length>1?" lus":" lu") : ui.read==="alire" ? " à lire" : (au.items.length>1?" ouvrages":" ouvrage")})))));
     }
     fillFoot();
     return;
   }
   const rows = filtered();
-  if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text: ui.read ? "Aucun ouvrage lu ne correspond à ces filtres." : "Aucune série ne correspond à cette recherche."})));
+  if (!rows.length) h.list.append(el("li",{class:"empty"}, el("p",{text: ui.read ? (ui.read==="lu" ? "Aucun ouvrage lu ne correspond à ces filtres." : "Aucun ouvrage à lire ne correspond à ces filtres.") : "Aucune série ne correspond à cette recherche."})));
   for (const {id,s} of rows){
     const tot = target(s), have = owned(s), done = tot && have >= tot, pct = tot ? Math.min(100, Math.round(have/tot*100)) : 0;
     const authors = [...new Set((s.albums||[]).flatMap(a=>splitAuthors(a.a)))];
-    const sub = s.cat === "Livres" && authors.length ? authors.slice(0,2).join(", ") + (authors.length>2?"…":"") : s.pub;
+    const sub0 = s.cat === "Livres" && authors.length ? authors.slice(0,2).join(", ") + (authors.length>2?"…":"") : s.pub;
+    const nu = unread(s), sub = sub0;
     h.list.append(el("li",null, el("a",{class:"row",href:"#serie-"+id}, cover(s.title),
       el("div",null, el("div",{class:"rtitle",text:s.title}), el("div",{class:"meta"}, el("span",{class:"tag",text:s.cat||""}), sub?el("span",{text:sub}):null),
         tot && tot > 1 ? el("div",{class:"bar"+(done?" done":"")}, el("i",{style:`width:${pct}%`})) : null),
-      ui.read ? (() => { const nr = (s.albums||[]).filter(a=>a.r).length; return el("div",{class:"count"}, String(nr), el("small",{text:` lu${nr>1?"s":""} sur ${have}`})); })()
+      ui.read === "lu" ? (() => { const nr = (s.albums||[]).filter(a=>a.r).length; return el("div",{class:"count"}, String(nr), el("small",{text:` lu${nr>1?"s":""} sur ${have}`})); })()
+        : ui.read === "alire" ? el("div",{class:"count"}, String(nu), el("small",{text:` à lire sur ${have}`}))
         : el("div",{class:"count"+(done?" done":"")}, String(have), tot?el("small",{text:" / "+tot}):el("small",{text:have>1?" tomes":" tome"})))));
   }
   fillFoot();
@@ -598,8 +618,11 @@ function buildDetail(id){
   d.strip = el("div",{class:"strip"}); d.legend = el("p",{class:"legend"}); d.formBox = el("div"); d.list = el("div"); d.danger = el("div",{class:"danger-zone"});
   d.node = el("div",null, el("a",{class:"back",href:"#"},"‹ Toutes les séries"),
     el("header",{class:"dhead"}, d.cover, el("div",null, d.title, d.meta, d.big, d.totalEdit)),
-    el("section",{class:"section"}, el("h2",{text:"Tomes"}), d.strip, d.legend),
-    el("section",{class:"section"}, el("div",{class:"inline",style:"justify-content:space-between;margin-bottom:10px"}, el("h2",{text:"Ouvrages possédés",style:"margin:0"}), el("button",{class:"btn",type:"button",onclick:()=>openAdd(null)},"Ajouter un tome")), d.formBox, d.list),
+    el("section",{class:"section"}, el("div",{class:"inline",style:"justify-content:space-between;margin-bottom:10px"}, el("h2",{text:"Tomes",style:"margin:0"}), d.allRead = el("button",{class:"btn small ghost",type:"button",onclick:()=>{
+        const s = S()[d.id]; const all = s.albums.length && s.albums.every(a=>a.r);
+        s.albums.forEach(a => a.r = !all); commit(); toast(all ? "Tous les tomes sont marqués non lus." : "Tous les tomes sont marqués lus.");
+      }})), d.strip, d.legend),
+    el("section",{class:"section"}, el("div",{class:"inline",style:"justify-content:space-between;margin-bottom:10px"}, el("h2",{text:"Ouvrages",style:"margin:0"}), el("button",{class:"btn",type:"button",onclick:()=>openAdd(null)},"Ajouter un tome")), d.formBox, d.list),
     d.danger);
   detail = d; app.replaceChildren(d.node);
 }
@@ -608,7 +631,7 @@ function fillDetail(id){
   d.cover.replaceChildren(cover(s.title, true)); d.title.textContent = s.title;
   d.meta.replaceChildren(...[el("span",{class:"tag",text:s.cat||""}), s.pub?el("span",{text:s.pub}):null, s.type?el("span",{text:s.type}):null, s.coll?el("span",{text:"Collection "+s.coll}):null].filter(Boolean));
   const tot = target(s), have = owned(s);
-  d.big.replaceChildren(String(have), el("small",{text: tot ? ` sur ${tot} tome${tot>1?"s":""}` : (have>1?" tomes possédés":" tome possédé")}));
+  d.big.replaceChildren(String(have), el("small",{text: tot ? ` sur ${tot} tome${tot>1?"s":""}` : (have>1?" tomes":" tome")}));
   if (!d.totalEditing) d.totalEdit.replaceChildren(el("button",{class:"linkbtn",type:"button",onclick:()=>{d.totalEditing=true; fillDetail(id);}}, tot?"Modifier le nombre de tomes parus":"Indiquer le nombre de tomes parus"));
   else if (!d.totalEdit.querySelector("input")){
     const inp = el("input",{type:"number",min:"1",value:tot||"","aria-label":"Nombre de tomes parus",inputmode:"numeric"});
@@ -617,19 +640,23 @@ function fillDetail(id){
       el("button",{class:"btn small ghost",type:"button",onclick:()=>{d.totalEditing=false; fillDetail(id);}},"Annuler")));
     inp.focus();
   }
-  const ownedNums = new Set((s.albums||[]).map(a=>tomeNum(a.t)).filter(Number.isFinite));
+  const allRead = (s.albums||[]).length && s.albums.every(a=>a.r);
+  d.allRead.textContent = allRead ? "Tout marquer non lu" : "Tout marquer lu";
+  d.allRead.classList.toggle("hidden", !(s.albums||[]).length);
+  const ownedNums = new Set((s.albums||[]).map(a=>tomeNum(a.t)).filter(Number.isFinite)); // tomes enregistrés
   const upto = Math.max(tot||0, 0, ...ownedNums);
   d.strip.replaceChildren();
   const byNum = new Map((s.albums||[]).filter(a=>Number.isFinite(tomeNum(a.t))).map(a=>[tomeNum(a.t),a]));
   for (let i=1;i<=upto;i++){
     const a = byNum.get(i);
-    d.strip.append(a ? el("button",{class:"vol own"+(a.r?" read":""),type:"button",title:`Tome ${i} ${a.r?"lu":"possédé, pas encore lu"} : modifier`,"aria-label":`Modifier le tome ${i}${a.r?" (lu)":""}`,onclick:()=>{ d.editing = a.i; fillDetail(id); const f = d.list.querySelector("form"); if (f){ f.scrollIntoView({block:"center"}); f.querySelector("input").focus(); } }},String(i))
+    const state = a ? (isOwned(a) ? (a.r ? "possédé, lu" : "possédé, à lire") : (a.r ? "non détenu, lu" : "non détenu")) : "";
+    d.strip.append(a ? el("button",{class:"vol own"+(a.r?" read":"")+(isOwned(a)?"":" notheld"),type:"button",title:`Tome ${i} ${state} : modifier`,"aria-label":`Modifier le tome ${i} (${state})`,onclick:()=>{ d.editing = a.i; fillDetail(id); const f = d.list.querySelector("form"); if (f){ f.scrollIntoView({block:"center"}); f.querySelector("input").focus(); } }},String(i))
       : el("button",{class:"vol",type:"button","aria-label":`Ajouter le tome ${i}`,title:`Ajouter le tome ${i}`,onclick:()=>openAdd(i)},String(i)));
   }
   const missing = upto - [...ownedNums].filter(n=>n<=upto).length;
   const unnumbered = (s.albums||[]).filter(a=>!Number.isFinite(tomeNum(a.t))).length;
-  const nRead = (s.albums||[]).filter(a=>a.r).length;
-  d.legend.textContent = upto===0 ? "Aucun tome numéroté." : [nRead ? `En vert : ${nRead} lu${nRead>1?"s":""}.` : "", missing ? `${missing} tome${missing>1?"s":""} manquant${missing>1?"s":""} : touchez un numéro vide pour l’ajouter.` : "Aucun tome manquant.",
+  const nRead = (s.albums||[]).filter(a=>a.r).length, nNot = (s.albums||[]).filter(a=>!isOwned(a)).length;
+  d.legend.textContent = upto===0 ? "Aucun tome numéroté." : [nRead ? `En vert : ${nRead} lu${nRead>1?"s":""}.` : "", nNot ? `Contour plein : ${nNot} non détenu${nNot>1?"s":""}.` : "", missing ? `${missing} tome${missing>1?"s":""} manquant${missing>1?"s":""} : touchez un numéro vide pour l’ajouter.` : "Aucun tome manquant.",
     !tot ? "Indiquez le nombre de tomes parus pour voir les manquants au-delà du dernier possédé." : "", unnumbered ? `${unnumbered} album${unnumbered>1?"s":""} sans numéro.` : ""].filter(Boolean).join(" ");
   const albums = (s.albums||[]).slice().sort((a,b)=>tomeNum(a.t)-tomeNum(b.t) || String(a.n).localeCompare(String(b.n),"fr"));
   d.list.replaceChildren();
@@ -645,17 +672,18 @@ function fillDetail(id){
           el("button",{class:"btn small ghost",type:"button",onclick:()=>draw(false)},"Annuler")));
         act.querySelector(".danger").focus(); return;
       }
-      act.append(el("label",{class:"readbox"}, el("input",{type:"checkbox",checked:!!a.r,onchange:e=>{ a.r = e.target.checked; commit(); }}), "Lu"),
+      act.append(el("label",{class:"readbox"}, el("input",{type:"checkbox",checked:isOwned(a),onchange:e=>{ a.o = e.target.checked; commit(); }}), "Détenu"),
+        el("label",{class:"readbox"}, el("input",{type:"checkbox",checked:!!a.r,onchange:e=>{ a.r = e.target.checked; commit(); }}), "Lu"),
         el("button",{class:"btn small ghost",type:"button",onclick:()=>{ d.editing = a.i; fillDetail(id); const f = d.list.querySelector("form"); if (f) f.querySelector("input").focus(); }},"Modifier"),
         el("button",{class:"btn small ghost",type:"button",onclick:()=>draw(true)},"Retirer"));
     };
     draw(false);
     const details = [a.d?fmtDate(a.d):"", a.a||"", a.e?"EAN "+a.e:"", fmtPrice(a.p)].filter(Boolean);
-    d.list.append(el("div",{class:"alb"}, el("div",{class:"tno",text:Number.isFinite(tomeNum(a.t))?a.t:"–"}),
+    d.list.append(el("div",{class:"alb"+(isOwned(a)?"":" notheld")}, el("div",{class:"tno",text:Number.isFinite(tomeNum(a.t))?a.t:"–"}),
       el("div",null, el("div",{class:"aname",text:a.n || (a.t?`Tome ${a.t}`:s.title)}), el("div",{class:"meta"}, details.map(t=>el("span",{text:t})))), act));
   }
   if (!d.confirmDelete) d.danger.replaceChildren(el("button",{class:"linkbtn",type:"button",onclick:()=>{d.confirmDelete=true; fillDetail(id);}},"Supprimer la série"));
-  else d.danger.replaceChildren(el("div",{class:"confirm"}, el("span",{text:`Supprimer « ${s.title} » et ses ${have} album${have>1?"s":""} ?`}),
+  else d.danger.replaceChildren(el("div",{class:"confirm"}, el("span",{text:`Supprimer « ${s.title} » et ses ${s.albums.length} ouvrage${s.albums.length>1?"s":""} ?`}),
     el("button",{class:"btn small danger",type:"button",onclick:()=>{ delete S()[id]; commit(); toast("Série supprimée."); location.hash=""; }},"Supprimer"),
     el("button",{class:"btn small ghost",type:"button",onclick:()=>{d.confirmDelete=false; fillDetail(id);}},"Annuler")));
 }
@@ -704,12 +732,12 @@ function editForm(id, a){
     }},
     el("p",{class:"full",style:"margin:0"}, el("strong",{text:"Modifier"})),
     el("label",null,"Tome", el("input",{name:"t",inputmode:"numeric",autocomplete:"off",value:a.t||""})),
-    el("label",{style:"grid-column:span 2"},"Titre", el("input",{name:"n",autocomplete:"off",value:a.n||""})),
+    el("label",{class:"wide"},"Titre", el("input",{name:"n",autocomplete:"off",value:a.n||""})),
     el("label",{class:"full"},"Auteurs (séparés par des virgules)", el("input",{name:"a",autocomplete:"off",value:a.a||""})),
     el("label",null,"ISBN", el("input",{name:"e",inputmode:"numeric",autocomplete:"off",value:a.e||""})),
     el("label",null,"Date de parution", el("input",{name:"d",type:"date",value:a.d||""})),
     el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off",value:a.p==null?"":String(a.p).replace(".",",")})),
-    el("label",{style:"grid-column:span 2"},"Série", el("input",{name:"series",list:"serieslist-edit",autocomplete:"off",value:oneShot?"":s.title,placeholder:"Laisser vide pour un livre seul"})),
+    el("label",{class:"wide"},"Série", el("input",{name:"series",list:"serieslist-edit",autocomplete:"off",value:oneShot?"":s.title,placeholder:"Laisser vide pour un livre seul"})),
     el("datalist",{id:"serieslist-edit"}, titles.map(x=>el("option",{value:x}))),
     el("label",null,"Catégorie", el("select",{name:"cat"}, CATS.map(c=>el("option",{value:c,selected:c===s.cat},c)))),
     err,
@@ -730,11 +758,13 @@ function openAdd(tome){
       const ean = eanRaw ? (normalizeIsbn(eanRaw) || eanRaw.replace(/[\s-]/g,"")) : "";
       if (ean && cur.some(x=>x.e===ean)){ err.textContent = "Un album avec cet EAN est déjà dans la série."; return; }
       const price = parseFloat(String(fd.get("p")||"").replace(",","."));
-      cur.push({ i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:false });
+      const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r") };
+      nb.o = !!fd.get("o");
+      cur.push(nb);
       d.formBox.replaceChildren(); commit(); toast(t ? `Tome ${t} ajouté.` : "Album ajouté.");
     }},
     el("label",null,"Tome", el("input",{name:"t",type:"text",inputmode:"numeric",value:tome??"",autocomplete:"off"})),
-    el("label",{style:"grid-column:span 2"},"Titre de l’album", el("input",{name:"n",autocomplete:"off"})),
+    el("label",{class:"wide"},"Titre de l’album", el("input",{name:"n",autocomplete:"off"})),
     el("label",null,"EAN / ISBN", el("span",{class:"eanrow"}, el("input",{name:"e",inputmode:"numeric",autocomplete:"off"}),
       el("button",{class:"btn small ghost",type:"button","aria-label":"Scanner l’ISBN",onclick:async()=>{
         const isbn = await scanIsbn(); if (!isbn) return;
@@ -750,6 +780,7 @@ function openAdd(tome){
     el("label",null,"Date de parution", el("input",{name:"d",type:"date"})),
     el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off"})),
     el("label",{class:"full"},"Auteurs", el("input",{name:"a",autocomplete:"off",value:(s.albums||[]).slice(-1)[0]?.a||""})),
+    el("div",{class:"checks full"}, el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"o",checked:true}), "Détenu"), el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"r"}), "Lu")),
     err, el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Ajouter l’album"), el("button",{class:"btn ghost",type:"button",onclick:()=>d.formBox.replaceChildren()},"Annuler")));
   d.formBox.replaceChildren(f); f.scrollIntoView({block:"nearest"});
   (tome ? f.querySelector("[name=n]") : f.querySelector("[name=t]")).focus();
@@ -934,20 +965,23 @@ async function showAddForm(isbn){
       const eanRaw = String(fd.get("e")||"").trim();
       const ean = isbn || (eanRaw ? (normalizeIsbn(eanRaw) || eanRaw.replace(/[\s-]/g,"")) : "");
       if (ean && !isbn){ const dup = findByEan(ean); if (dup){ err.textContent = `Cet ISBN est déjà dans la bibliothèque : ${dup.s.title}.`; return; } }
-      S()[id].albums.push({ i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:false });
+      const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r") };
+      nb.o = !!fd.get("o");
+      S()[id].albums.push(nb);
       close(); commit(); toast(`Ajouté : ${n || S()[id].title}.`); location.hash = "serie-"+id;
     }},
     isbn ? el("p",{class:"full",style:"margin:0"}, el("strong",{text:"ISBN "+isbn}), " : pas encore dans votre bibliothèque.") : el("p",{class:"full",style:"margin:0"}, el("strong",{text:"Ajouter un ouvrage"})),
     info0,
     el("label",{class:"full"},"Titre", el("input",{name:"n",autocomplete:"off"})),
     el("label",{class:"full"},"Auteurs (séparés par des virgules)", el("input",{name:"a",autocomplete:"off"})),
-    el("label",{style:"grid-column:span 2"},"Série (facultatif)", seriesInput), dl,
+    el("label",{class:"wide"},"Série (facultatif)", seriesInput), dl,
     el("label",null,"Tome", el("input",{name:"t",inputmode:"numeric",autocomplete:"off"})),
     catLabel,
     el("label",null,"Éditeur", el("input",{name:"pub",autocomplete:"off"})),
     el("label",null,"Date de parution", el("input",{name:"d",type:"date"})),
     el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off"})),
     isbn ? null : el("label",null,"ISBN", el("input",{name:"e",inputmode:"numeric",autocomplete:"off"})),
+    el("div",{class:"checks full"}, el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"o",checked:true}), "Détenu"), el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"r"}), "Lu")),
     err,
     el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Ajouter"), isbn ? el("button",{class:"btn ghost",type:"button",onclick:scanFromHome},"Scanner un autre") : null, el("button",{class:"btn ghost",type:"button",onclick:close},"Annuler")));
   box.replaceChildren(f); f.scrollIntoView({block:"nearest"});
