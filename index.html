@@ -74,6 +74,8 @@ ul.list{list-style:none;margin:0;padding:0}
 .cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--surface)}
 .abody{display:flex;gap:12px;align-items:flex-start;min-width:0}
 .abody .cover{width:40px;flex:none}
+form.panel p.legend{display:flex;gap:10px;align-items:center}
+form.panel p.legend .cover{width:40px;flex:none}
 .coverjob{display:flex;gap:10px;align-items:center;flex-wrap:wrap;width:100%;font-size:.9rem;color:var(--muted)}
 .empty{padding:40px 0;max-width:46ch}
 .empty h2{font-size:1.8rem;font-weight:850;margin-bottom:8px}
@@ -379,7 +381,7 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.9.1"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.10.1"; // tenir à jour avec CHANGELOG.md
 /* ---------- Couvertures (Open Library, puis Google Books) ---------- */
 const COVER_DELAY = 1100; // Open Library : environ 1 requête par seconde
 async function getJson(url){
@@ -890,42 +892,50 @@ function editForm(id, a){
 function openAdd(tome){
   const d = detail, s = S()[d.id];
   const err = el("p",{class:"err full"});
+  const status = el("p",{class:"legend full",style:"margin:0",text:"Scannez ou tapez l’ISBN pour remplir la fiche automatiquement."});
+  let foundCover;
   const f = el("form",{class:"panel",style:"margin-bottom:14px",onsubmit:e=>{
       e.preventDefault(); const fd = new FormData(f);
       const t = String(fd.get("t")||"").trim(), n = String(fd.get("n")||"").trim();
       if (!t && !n){ err.textContent = "Indiquez au moins un numéro de tome ou un titre."; return; }
       const cur = s.albums || (s.albums = []);
-      if (t && cur.some(x=>String(x.t)===t)){ err.textContent = `Le tome ${t} est déjà dans la collection.`; return; }
+      if (t && cur.some(x=>String(x.t)===t)){ err.textContent = `Le tome ${t} est déjà dans la série.`; return; }
       const eanRaw = String(fd.get("e")||"").trim();
       const ean = eanRaw ? (normalizeIsbn(eanRaw) || eanRaw.replace(/[\s-]/g,"")) : "";
-      if (ean && cur.some(x=>x.e===ean)){ err.textContent = "Un album avec cet EAN est déjà dans la série."; return; }
+      if (ean){ const dup = findByEan(ean); if (dup){ err.textContent = `Cet ISBN est déjà dans la bibliothèque : ${dup.s.title}${dup.a.t?", tome "+dup.a.t:""}.`; return; } }
       const price = parseFloat(String(fd.get("p")||"").replace(",","."));
-      const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r") };
-      nb.o = !!fd.get("o");
-      cur.push(nb); setTimeout(()=>fetchCoverFor(nb), 0);
-      d.formBox.replaceChildren(); commit(); toast(t ? `Tome ${t} ajouté.` : "Album ajouté.");
-    }},
+      const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r"), o:!!fd.get("o") };
+      if (foundCover) nb.c = foundCover;
+      cur.push(nb); if (!foundCover) setTimeout(()=>fetchCoverFor(nb), 0);
+      d.formBox.replaceChildren(); commit(); toast(t ? `Tome ${t} ajouté.` : "Ouvrage ajouté.");
+    }});
+  const set = autoFiller(f);
+  const isbnBox = isbnField(status, async code => {
+    err.textContent = ""; foundCover = undefined;
+    const dup = findByEan(code);
+    if (dup){ status.textContent = `Déjà dans votre bibliothèque : ${dup.s.title}${dup.a.t?", tome "+dup.a.t:""}.`; return; }
+    if (!navigator.onLine){ status.textContent = "Hors connexion : complétez la fiche vous-même."; return; }
+    status.textContent = "Recherche des infos sur Open Library (puis Google Books si besoin)…";
+    const info = await lookupIsbn(code);
+    if (!f.isConnected) return;
+    if (!info){ status.textContent = "Aucune info trouvée en ligne pour cet ISBN : complétez la fiche."; return; }
+    if (!tome) set("t", info.tome);
+    set("n", albumTitle(info.title, s.title)); set("a", info.authors); set("d", info.date);
+    set("p", info.price != null ? String(info.price).replace(".",",") : "");
+    foundCover = info.cover || undefined;
+    status.replaceChildren(...[foundCover ? cover(info.title, false, foundCover) : null,
+      el("span",{text:`Trouvé sur ${info.sources.join(" et ")}${foundCover ? ", avec la couverture" : ""}. Vérifiez la fiche avant d’ajouter.`})].filter(Boolean));
+  });
+  f.append(isbnBox.label, status,
     el("label",null,"Tome", el("input",{name:"t",type:"text",inputmode:"numeric",value:tome??"",autocomplete:"off"})),
-    el("label",{class:"wide"},"Titre de l’album", el("input",{name:"n",autocomplete:"off"})),
-    el("label",null,"EAN / ISBN", el("span",{class:"eanrow"}, el("input",{name:"e",inputmode:"numeric",autocomplete:"off"}),
-      el("button",{class:"btn small ghost",type:"button","aria-label":"Scanner l’ISBN",onclick:async()=>{
-        const isbn = await scanIsbn(); if (!isbn) return;
-        const hit = findByEan(isbn);
-        if (hit){ err.textContent = `Cet ISBN est déjà dans la collection : ${hit.s.title}${hit.a.t?", tome "+hit.a.t:""}.`; return; }
-        err.textContent = ""; f.querySelector("[name=e]").value = isbn;
-        const info = await lookupIsbn(isbn); if (!info || !f.isConnected) return;
-        const set = (n,v) => { const i = f.querySelector(`[name=${n}]`); if (i && !i.value && v) i.value = v; };
-        set("t", guessTome(info)); set("d", info.date);
-        const ai = f.querySelector("[name=a]"); if (info.authors) ai.value = info.authors;
-        toast("Infos trouvées en ligne : vérifiez-les avant d’ajouter.");
-      }},"Scanner"))),
+    el("label",{class:"wide"},"Titre", el("input",{name:"n",autocomplete:"off"})),
+    el("label",{class:"full"},"Auteurs", el("input",{name:"a",autocomplete:"off",value:(s.albums||[]).slice(-1)[0]?.a||""})),
     el("label",null,"Date de parution", el("input",{name:"d",type:"date"})),
     el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off"})),
-    el("label",{class:"full"},"Auteurs", el("input",{name:"a",autocomplete:"off",value:(s.albums||[]).slice(-1)[0]?.a||""})),
     el("div",{class:"checks full"}, el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"o",checked:true}), "Détenu"), el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"r"}), "Lu")),
-    err, el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Ajouter l’album"), el("button",{class:"btn ghost",type:"button",onclick:()=>d.formBox.replaceChildren()},"Annuler")));
+    err, el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Ajouter"), el("button",{class:"btn ghost",type:"button",onclick:()=>d.formBox.replaceChildren()},"Annuler")));
   d.formBox.replaceChildren(f); f.scrollIntoView({block:"nearest"});
-  (tome ? f.querySelector("[name=n]") : f.querySelector("[name=t]")).focus();
+  isbnBox.inp.focus();
 }
 
 /* ===================== ISBN : appareil photo ===================== */
@@ -1048,16 +1058,93 @@ function scanIsbn(){
     })();
   });
 }
-/* Infos de l’album en ligne (Google Books, puis Open Library). Hors connexion : null. */
+/* Date d’une source en ligne → AAAA-MM-JJ, ou "" si incomplète */
+function normDate(v){
+  v = String(v||"").trim();
+  let m = v.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+  if (/^\d{4}(-\d{2})?$/.test(v) || !/\d{4}/.test(v) || !/[a-z]/i.test(v)) return "";
+  const dt = new Date(v); if (isNaN(dt)) return "";
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
+}
+/* Toutes les infos d’un ISBN : Open Library d’abord ; Google Books seulement si le titre, les auteurs ou la couverture manquent
+   (Google limite le nombre de recherches par jour). null si rien trouvé ou hors connexion. */
 async function lookupIsbn(isbn){
   if (!navigator.onLine) return null;
-  const get = async url => { const c = new AbortController(); const t = setTimeout(()=>c.abort(), 6000); try { const r = await fetch(url,{signal:c.signal}); return r.ok ? await r.json() : null; } catch(e){ return null; } finally { clearTimeout(t); } };
-  const g = await get(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-  const v = g && g.items && g.items[0] && g.items[0].volumeInfo;
-  if (v) return { title:[v.title, v.subtitle].filter(Boolean).join(" – "), authors:(v.authors||[]).join(","), publisher:v.publisher||"", date:/^\d{4}-\d{2}-\d{2}$/.test(v.publishedDate||"") ? v.publishedDate : "" };
-  const o = await get(`https://openlibrary.org/isbn/${isbn}.json`);
-  if (o && o.title) return { title:o.title, authors:"", publisher:(o.publishers||[])[0]||"", date:"" };
-  return null;
+  const info = { title:"", authors:"", publisher:"", date:"", price:null, cover:"", series:"", tome:"", sources:[] };
+  const o = await getJson(`https://openlibrary.org/isbn/${isbn}.json`);
+  const e = o.ok && o.json;
+  if (e && e.title){
+    info.sources.push("Open Library");
+    info.title = [e.title, e.subtitle].filter(Boolean).join(" : ");
+    info.publisher = (e.publishers||[])[0] || "";
+    info.date = normDate(e.publish_date);
+    const cid = (e.covers||[]).find(x => x > 0);
+    if (cid) info.cover = `https://covers.openlibrary.org/b/id/${cid}-M.jpg`;
+    if (Array.isArray(e.series) && e.series[0]){
+      const sr = String(e.series[0]).trim(), m = sr.match(/^(.*?)[\s;,.]+(?:t\.|tome|vol\.?|volume|n°)?\s*(\d{1,3})\s*$/i);
+      if (m){ info.series = m[1].trim(); info.tome = m[2]; } else info.series = sr;
+    }
+    // Auteurs : ceux de l’édition, sinon ceux de l’œuvre
+    let keys = (e.authors||[]).map(x => x && x.key).filter(Boolean);
+    if (!keys.length && e.works && e.works[0] && e.works[0].key){
+      const w = await getJson(`https://openlibrary.org${e.works[0].key}.json`);
+      if (w.ok && w.json && Array.isArray(w.json.authors)) keys = w.json.authors.map(x => x && x.author && x.author.key).filter(Boolean);
+    }
+    const names = [];
+    for (const k of keys.slice(0,3)){ const r = await getJson(`https://openlibrary.org${k}.json`); if (r.ok && r.json && r.json.name) names.push(r.json.name); }
+    info.authors = names.join(", ");
+  }
+  if ((!info.title || !info.authors || !info.cover) && !googleBlocked){
+    const g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+    if (g.status === 429 || g.status === 403) googleBlocked = g.status;
+    const item = g.ok && g.json && g.json.items && g.json.items[0], v = item && item.volumeInfo;
+    if (v){
+      info.sources.push("Google Books");
+      if (!info.title) info.title = [v.title, v.subtitle].filter(Boolean).join(" : ");
+      if (!info.authors) info.authors = (v.authors||[]).join(", ");
+      if (!info.publisher) info.publisher = v.publisher || "";
+      if (!info.date) info.date = normDate(v.publishedDate);
+      const il = v.imageLinks, u = il && (il.thumbnail || il.smallThumbnail);
+      if (!info.cover && u) info.cover = u.replace(/^http:/,"https:").replace("&edge=curl","");
+      const lp = item.saleInfo && (item.saleInfo.listPrice || item.saleInfo.retailPrice);
+      if (lp && lp.currencyCode === "EUR" && lp.amount) info.price = lp.amount;
+      if (!info.tome && v.seriesInfo && v.seriesInfo.bookDisplayNumber) info.tome = String(v.seriesInfo.bookDisplayNumber);
+    }
+  }
+  if (!info.sources.length) return null;
+  if (!info.tome) info.tome = guessTome(info);
+  return info;
+}
+/* Titre de l’ouvrage sans le nom de la série ni le numéro de tome */
+function albumTitle(title, seriesName){
+  let t = String(title||"");
+  if (seriesName && norm(t).startsWith(norm(seriesName))) t = t.slice(seriesName.length);
+  t = t.replace(/^[\s\-–:,.]*(?:(?:tome|t\.|vol\.?|volume|n°)\s*)?\d{1,3}\b\s*[\-–:,.]*\s*/i, "");
+  return t.trim();
+}
+/* Champ ISBN placé en tête des formulaires d’ajout : scan, saisie ou recherche, puis remplissage automatique */
+function isbnField(status, onIsbn){
+  const inp = el("input",{name:"e",inputmode:"numeric",autocomplete:"off",placeholder:"Scannez ou tapez l’ISBN"});
+  let last = "";
+  const run = async raw => {
+    const isbn = normalizeIsbn(raw);
+    if (!isbn){ status.textContent = "ISBN non valide : vérifiez les chiffres."; return; }
+    inp.value = isbn; if (isbn === last) return; last = isbn;
+    await onIsbn(isbn);
+  };
+  inp.addEventListener("input", () => { const v = normalizeIsbn(inp.value); if (v && v !== last) run(inp.value); });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); last = ""; run(inp.value); } });
+  const label = el("label",{class:"full"},"ISBN", el("span",{class:"eanrow"}, inp,
+    el("button",{class:"btn small",type:"button",onclick:async()=>{ const i = await scanIsbn(); if (i){ last = ""; run(i); } }},"Scanner"),
+    el("button",{class:"btn small ghost",type:"button",onclick:()=>{ last = ""; run(inp.value); }},"Rechercher")));
+  return { label, inp, run };
+}
+/* Remplit un champ s’il est vide ou s’il a été rempli automatiquement (jamais ce que l’utilisateur a tapé) */
+function autoFiller(f){
+  const auto = new Set();
+  f.addEventListener("input", e => { if (e.target.name && e.target.name !== "e") auto.delete(e.target.name); });
+  return (name, v) => { const i = f.querySelector(`[name=${name}]`); if (!i) return; if (!i.value || auto.has(name)){ i.value = v == null ? "" : String(v); if (i.value) auto.add(name); else auto.delete(name); } };
 }
 function guessSeries(info){
   if (!info) return null;
@@ -1072,31 +1159,28 @@ function guessTome(info){
 }
 /* Bouton « Scanner un ISBN » de l’accueil */
 async function scanFromHome(){ const isbn = await scanIsbn(); if (isbn) showAddForm(isbn); }
-/* Formulaire d’ajout depuis l’accueil (avec ou sans ISBN). Série facultative : un livre seul devient une série d’un tome. */
+/* Formulaire d’ajout depuis l’accueil : ISBN en premier, infos trouvées en ligne. Série facultative : un livre seul devient une série d’un tome. */
 async function showAddForm(isbn){
   const box = home.scanBox; box.classList.remove("hidden");
   const close = () => { box.classList.add("hidden"); box.replaceChildren(); };
-  const hit = isbn && findByEan(isbn);
-  if (hit){
-    box.replaceChildren(el("div",{class:"panel note"},
-      el("p",null, el("strong",{text:"Déjà dans votre bibliothèque. "}), `${hit.s.title}${hit.a.t?", tome "+hit.a.t:""}${hit.a.n&&hit.a.n!==hit.s.title?" : "+hit.a.n:""} (ISBN ${isbn}).`),
-      el("div",{class:"inline"}, el("a",{class:"btn small",href:"#serie-"+hit.id},"Voir"), el("button",{class:"btn small ghost",type:"button",onclick:scanFromHome},"Scanner un autre"), el("button",{class:"linkbtn",type:"button",onclick:close},"Fermer"))));
-    return;
-  }
-  const info0 = isbn ? el("p",{class:"legend full",text: navigator.onLine ? "Recherche des infos de l’ouvrage…" : "Hors connexion : complétez les champs vous-même."}) : null;
+  const status = el("p",{class:"legend full",style:"margin:0",text:"Scannez ou tapez l’ISBN pour remplir la fiche automatiquement, ou remplissez-la à la main."});
   const err = el("p",{class:"err full"});
   const titles = Object.values(S()).map(s=>s.title).sort((a,b)=>a.localeCompare(b,"fr"));
   const dl = el("datalist",{id:"serieslist"}, titles.map(t=>el("option",{value:t})));
   const catSel = el("select",{name:"cat"}, CATS.map(c=>el("option",{value:c,selected:c==="Livres"},c)));
   const catLabel = el("label",null,"Catégorie", catSel);
   const seriesInput = el("input",{name:"series",list:"serieslist",autocomplete:"off",placeholder:"Laisser vide pour un livre seul",
-    oninput:()=>{ catLabel.classList.toggle("hidden", titles.some(t=>norm(t)===norm(seriesInput.value))); }});
+    oninput:()=>{ const ex = Object.values(S()).find(s=>norm(s.title)===norm(seriesInput.value)); catLabel.classList.toggle("hidden", !!ex); if (ex) catSel.value = ex.cat || "Livres"; }});
+  let foundCover;
   const f = el("form",{class:"panel",onsubmit:e=>{
       e.preventDefault(); const fd = new FormData(f);
       const n = String(fd.get("n")||"").trim();
       let sTitle = String(fd.get("series")||"").trim();
       const t = String(fd.get("t")||"").trim();
       if (!sTitle && !n){ err.textContent = "Indiquez le titre de l’ouvrage (et sa série s’il en a une)."; return; }
+      const eanRaw = String(fd.get("e")||"").trim();
+      const ean = eanRaw ? (normalizeIsbn(eanRaw) || eanRaw.replace(/[\s-]/g,"")) : "";
+      if (ean){ const dup = findByEan(ean); if (dup){ err.textContent = `Cet ISBN est déjà dans la bibliothèque : ${dup.s.title}${dup.a.t?", tome "+dup.a.t:""}.`; return; } }
       const oneShot = !sTitle; if (oneShot) sTitle = n;
       let id = Object.keys(S()).find(k => norm(S()[k].title) === norm(sTitle));
       if (id && t && S()[id].albums.some(a=>String(a.t)===t)){ err.textContent = `Le tome ${t} de ${S()[id].title} est déjà dans la bibliothèque.`; return; }
@@ -1104,16 +1188,37 @@ async function showAddForm(isbn){
       if (!id){ id = slug(sTitle); const b = id; let k = 2; while (S()[id]) id = `${b}-${k++}`;
         S()[id] = { title:sTitle, cat:String(fd.get("cat")||"Livres"), type:oneShot?"One-shot":"", coll:"", pub:String(fd.get("pub")||"").trim(), total:oneShot?1:null, albums:[], created:new Date().toISOString().slice(0,10) }; }
       const price = parseFloat(String(fd.get("p")||"").replace(",","."));
-      const eanRaw = String(fd.get("e")||"").trim();
-      const ean = isbn || (eanRaw ? (normalizeIsbn(eanRaw) || eanRaw.replace(/[\s-]/g,"")) : "");
-      if (ean && !isbn){ const dup = findByEan(ean); if (dup){ err.textContent = `Cet ISBN est déjà dans la bibliothèque : ${dup.s.title}.`; return; } }
-      const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r") };
-      nb.o = !!fd.get("o");
-      S()[id].albums.push(nb); setTimeout(()=>fetchCoverFor(nb), 0);
+      const nb = { i:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), t, n, e:ean, d:String(fd.get("d")||""), a:String(fd.get("a")||"").trim(), p:Number.isFinite(price)?price:null, x:new Date().toISOString().slice(0,10), r:!!fd.get("r"), o:!!fd.get("o") };
+      if (foundCover) nb.c = foundCover;
+      S()[id].albums.push(nb); if (!foundCover) setTimeout(()=>fetchCoverFor(nb), 0);
       close(); commit(); toast(`Ajouté : ${n || S()[id].title}.`); location.hash = "serie-"+id;
-    }},
-    isbn ? el("p",{class:"full",style:"margin:0"}, el("strong",{text:"ISBN "+isbn}), " : pas encore dans votre bibliothèque.") : el("p",{class:"full",style:"margin:0"}, el("strong",{text:"Ajouter un ouvrage"})),
-    info0,
+    }});
+  const set = autoFiller(f);
+  const isbnBox = isbnField(status, async code => {
+    err.textContent = ""; foundCover = undefined;
+    const dup = findByEan(code);
+    if (dup){ status.replaceChildren(el("strong",{text:"Déjà dans votre bibliothèque : "}), `${dup.s.title}${dup.a.t?", tome "+dup.a.t:""}. `, el("a",{href:"#serie-"+dup.id},"Voir")); return; }
+    if (!navigator.onLine){ status.textContent = "Hors connexion : complétez la fiche vous-même."; return; }
+    status.textContent = "Recherche des infos sur Open Library (puis Google Books si besoin)…";
+    const info = await lookupIsbn(code);
+    if (!f.isConnected) return;
+    if (!info){ status.textContent = "Aucune info trouvée en ligne pour cet ISBN : complétez la fiche."; return; }
+    // Série : celle indiquée par la source, sinon une série existante dont le nom figure dans le titre
+    const g = guessSeries(info);
+    const known = info.series && Object.values(S()).find(s => norm(s.title) === norm(info.series));
+    const stripped = info.title.replace(/\s*[-–,:]?\s*(?:tome|t\.|vol\.?|volume|n°)\s*\d+.*$/i,"").trim();
+    const seriesName = known ? known.title : (g ? g.s.title : (info.series || (stripped && stripped !== info.title ? stripped : "")));
+    set("series", seriesName); seriesInput.dispatchEvent(new Event("input"));
+    set("n", seriesName ? albumTitle(info.title, seriesName) : info.title);
+    set("t", seriesName ? info.tome : ""); set("a", info.authors); set("pub", info.publisher); set("d", info.date);
+    set("p", info.price != null ? String(info.price).replace(".",",") : "");
+    foundCover = info.cover || undefined;
+    status.replaceChildren(...[foundCover ? cover(info.title, false, foundCover) : null,
+      el("span",{text:`Trouvé sur ${info.sources.join(" et ")}${foundCover ? ", avec la couverture" : ""}. Vérifiez la fiche avant d’ajouter.`})].filter(Boolean));
+    status.classList.add("found");
+  });
+  f.append(el("p",{class:"full",style:"margin:0"}, el("strong",{text:"Ajouter un ouvrage"})),
+    isbnBox.label, status,
     el("label",{class:"full"},"Titre", el("input",{name:"n",autocomplete:"off"})),
     el("label",{class:"full"},"Auteurs (séparés par des virgules)", el("input",{name:"a",autocomplete:"off"})),
     el("label",{class:"wide"},"Série (facultatif)", seriesInput), dl,
@@ -1122,23 +1227,11 @@ async function showAddForm(isbn){
     el("label",null,"Éditeur", el("input",{name:"pub",autocomplete:"off"})),
     el("label",null,"Date de parution", el("input",{name:"d",type:"date"})),
     el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off"})),
-    isbn ? null : el("label",null,"ISBN", el("input",{name:"e",inputmode:"numeric",autocomplete:"off"})),
     el("div",{class:"checks full"}, el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"o",checked:true}), "Détenu"), el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"r"}), "Lu")),
     err,
-    el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Ajouter"), isbn ? el("button",{class:"btn ghost",type:"button",onclick:scanFromHome},"Scanner un autre") : null, el("button",{class:"btn ghost",type:"button",onclick:close},"Annuler")));
+    el("div",{class:"actions"}, el("button",{class:"btn",type:"submit"},"Ajouter"), el("button",{class:"btn ghost",type:"button",onclick:scanFromHome},"Scanner un autre"), el("button",{class:"btn ghost",type:"button",onclick:close},"Annuler")));
   box.replaceChildren(f); f.scrollIntoView({block:"nearest"});
-  if (!isbn){ f.querySelector("[name=n]").focus(); return; }
-  const info = await lookupIsbn(isbn);
-  if (!f.isConnected) return;
-  if (!info){ info0.textContent = navigator.onLine ? "Aucune info trouvée en ligne pour cet ISBN : complétez les champs." : info0.textContent; return; }
-  info0.textContent = `Trouvé en ligne : ${info.title}${info.publisher?" ("+info.publisher+")":""}. Vérifiez avant d’ajouter.`;
-  const set = (name,v) => { const i = f.querySelector(`[name=${name}]`); if (i && !i.value && v) i.value = v; };
-  const g = guessSeries(info), tome = guessTome(info);
-  if (g){ set("series", g.s.title); catSel.value = g.s.cat || "Livres"; }
-  else if (tome){ set("series", info.title.replace(/\s*[-–,:]?\s*(?:tome|t\.|vol\.?|volume|n°)\s*\d+.*$/i,"").replace(/\s+\d{1,3}\s*$/,"").trim()); }
-  if (!g && !tome) set("n", info.title);
-  seriesInput.dispatchEvent(new Event("input"));
-  set("t", tome); set("a", info.authors); set("d", info.date); set("pub", info.publisher);
+  if (isbn) isbnBox.run(isbn); else isbnBox.inp.focus();
 }
 
 /* Démarrage */

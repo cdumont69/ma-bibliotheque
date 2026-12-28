@@ -4,6 +4,22 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.10.1] — 2026-12-28 — cache `bdlib-v17`
+### Changed
+- ISBN lookup now queries Open Library first. Google Books is only queried when the title, the authors or the cover are still missing, to save its daily quota. As a result, the price (only provided by Google Books) is filled less often.
+- When an Open Library edition has no authors, they are taken from the work it belongs to.
+
+## [1.10.0] — 2026-12-28 — cache `bdlib-v16`
+### Changed
+- Add forms ("Ajouter à la main" on the home screen and "Ajouter un tome" on series pages) now start with the ISBN field, with "Scanner" and "Rechercher" buttons. A valid ISBN, scanned or typed, triggers the lookup immediately.
+- The lookup queries Google Books first, then completes the missing fields with Open Library (including author names and series). It fills title, authors, series and volume number, publisher, publication date, price (when given in euros) and cover. Only empty or automatically filled fields are replaced, never what was typed by hand.
+- The series and volume are recognised from the source's series data or from the title; the series name and volume number are removed from the item title.
+- "Scanner un ISBN" opens the same form, already filled.
+- An ISBN already in the library is reported right away, with a link to it.
+- The cover found during the lookup is saved with the item.
+### Fixed
+- Publication dates in other formats ("Oct 05, 2021", "05/10/2021") are converted; incomplete dates (year only) are left empty.
+
 ## [1.9.1] — 2026-12-28 — cache `bdlib-v15`
 ### Fixed
 - Cover search stopping for good after about 780 books: when a service refused to answer (e.g. Google Books quota, code 429), each item counted as an error and the search stopped after 5. Those items are now skipped and left for a later search, and the search goes on through the whole list.
