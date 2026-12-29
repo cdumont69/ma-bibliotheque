@@ -4,6 +4,17 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.12.1] — 2026-12-28 — cache `bdlib-v20`
+### Added
+- `cle-google-books.html`: step-by-step guide (in French) to create a Google Cloud project, enable the Books API, create and restrict an API key, add it to the app, check the quota and troubleshoot errors. Available offline.
+- "Comment obtenir une clé ?" link next to the API key setting.
+
+## [1.12.0] — 2026-12-28 — cache `bdlib-v19`
+### Added
+- Optional Google Books API key, set at the bottom of the home screen ("Ajouter une clé"). Requests then use your Google Cloud project's own daily quota instead of the shared keyless quota. The key is stored only in this device's browser storage: it is never written to the library file nor to the published code, and must be entered on each device.
+- The key field rejects OAuth client IDs and client secrets, which must never be put in the app.
+- Clearer messages when Google Books refuses a request with a key (key restrictions, invalid key, project quota reached).
+
 ## [1.11.0] — 2026-12-28 — cache `bdlib-v18`
 ### Added
 - Number of volumes updated from the Internet: for each series (standalone books excluded), the app searches French editions on Open Library, then Google Books, keeps the highest volume number whose title starts with the series name, and sets the series total to the maximum of that number and the current total.

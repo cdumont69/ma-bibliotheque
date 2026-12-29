@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clé API Google Books | Mes Livres</title>
+<meta name="theme-color" content="#1A2238">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--paper:#EEF1F3;--surface:#FFFFFF;--ink:#1A2238;--muted:#566077;--line:#CBD2DA;--cyan:#0089AD;--magenta:#C8006A;--warnbg:#FFF4D6;--danger:#B3261E;
+  --display:"Anybody","Arial Narrow","Roboto Condensed","Helvetica Neue",Arial,sans-serif;--body:"Public Sans","Segoe UI",Roboto,Helvetica,Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#121725;--surface:#1A2032;--ink:#E7EBF2;--muted:#9AA3B6;--line:#2D354A;--cyan:#3FC0E0;--magenta:#FF5AA8;--warnbg:#3A3214;--danger:#FF8A80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--body);padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+main{max-width:720px;margin:0 auto;padding:20px 20px 64px}
+a{color:var(--cyan)}
+.back{display:inline-block;margin-bottom:14px;color:var(--muted);text-decoration:none;font-weight:600}
+h1{font-family:var(--display);font-weight:900;font-size:clamp(2rem,7vw,2.8rem);line-height:1.05;margin:0;padding-bottom:12px;border-bottom:3px solid var(--ink)}
+h2{font-family:var(--display);font-weight:800;font-size:1.35rem;margin:32px 0 8px}
+.lead{color:var(--muted)}
+ol{padding-left:1.4em}ol li{margin:6px 0}
+code,.v{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:1px 5px;overflow-wrap:anywhere}
+.box{background:var(--surface);border:1.5px solid var(--line);border-left:5px solid var(--cyan);border-radius:3px;padding:12px 16px;margin:16px 0}
+.box.warn{border-left-color:var(--danger);background:var(--warnbg)}
+.box p{margin:4px 0}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+.tw{overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">‹ Retour à Mes Livres</a>
+<h1>Clé API Google Books</h1>
+<p class="lead">Sans clé, Google Books partage un quota commun à tous les utilisateurs et refuse souvent les recherches (code 429). Avec votre propre clé, les recherches utilisent le quota de votre projet Google. Comptez 10 minutes. Les libellés de la console Google Cloud peuvent varier légèrement selon les mises à jour.</p>
+
+<div class="box warn">
+<p><strong>Ne confondez pas clé API et identifiant OAuth.</strong> L’app a besoin d’une <strong>clé API</strong>, qui commence par <code>AIza</code>. Un « ID client OAuth » (se termine par <code>apps.googleusercontent.com</code>) et son « code secret client » (commence par <code>GOCSPX-</code>) ne servent pas ici. Le code secret ne doit jamais être publié ni collé dans l’app.</p>
+</div>
+
+<h2>1. Créer le projet</h2>
+<ol>
+<li>Ouvrez <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> et connectez-vous avec votre compte Google.</li>
+<li>Acceptez les conditions d’utilisation si c’est votre première visite.</li>
+<li>En haut de la page, cliquez sur le sélecteur de projet, puis sur « Nouveau projet ».</li>
+<li>Donnez-lui un nom, par exemple <span class="v">mes-livres</span>, laissez « Aucune organisation », puis cliquez sur « Créer ».</li>
+<li>Vérifiez que ce projet est bien sélectionné dans le sélecteur en haut de la page avant de continuer.</li>
+</ol>
+<p>Pas besoin d’activer la facturation : l’API Books fonctionne sans compte de facturation. Si la console vous propose un essai gratuit avec carte bancaire, vous pouvez l’ignorer.</p>
+
+<h2>2. Activer l’API Books</h2>
+<ol>
+<li>Menu ☰, puis « API et services », puis « Bibliothèque ».</li>
+<li>Recherchez <span class="v">Books API</span> et ouvrez-la.</li>
+<li>Cliquez sur « Activer ».</li>
+</ol>
+
+<h2>3. Créer la clé API</h2>
+<ol>
+<li>Menu ☰, puis « API et services », puis « Identifiants ».</li>
+<li>Cliquez sur « Créer des identifiants », puis sur « Clé API ».</li>
+<li>La clé s’affiche (elle commence par <code>AIza</code>). Ne la publiez nulle part : passez tout de suite aux restrictions.</li>
+</ol>
+
+<h2>4. Restreindre la clé</h2>
+<p>Les restrictions empêchent qu’une clé récupérée par quelqu’un d’autre serve à autre chose que Google Books depuis votre site.</p>
+<ol>
+<li>Dans « Identifiants », cliquez sur le nom de la clé (ou « Modifier la clé »).</li>
+<li>Sous « Restrictions relatives aux applications », choisissez « Sites Web » (référents HTTP).</li>
+<li>Ajoutez l’adresse de votre site avec <code>/*</code> à la fin, par exemple <code>https://cdumont69.github.io/*</code>. Elle doit correspondre exactement à l’adresse où l’app est publiée.</li>
+<li>Sous « Restrictions relatives aux API », choisissez « Restreindre la clé », puis cochez uniquement « Books API ».</li>
+<li>Cliquez sur « Enregistrer ». La prise en compte peut prendre quelques minutes.</li>
+</ol>
+
+<h2>5. Ajouter la clé dans Mes Livres</h2>
+<ol>
+<li>Ouvrez l’app et descendez en bas de l’accueil.</li>
+<li>Touchez « Ajouter une clé », collez la clé, puis « Enregistrer ».</li>
+<li>Faites un essai : ajoutez un livre par son ISBN, ou lancez « Mettre à jour depuis Internet ».</li>
+<li>Recommencez sur chaque appareil (téléphone, ordinateur) : la clé reste dans l’appareil et n’est jamais écrite dans votre fichier de bibliothèque ni dans le code publié sur GitHub.</li>
+</ol>
+
+<h2>Quota</h2>
+<p>Votre projet dispose d’un quota quotidien de requêtes (souvent 1 000 par jour par défaut). Il est consultable dans « API et services », puis « Books API », onglet « Quotas et limites système », où vous pouvez aussi demander une augmentation. Un passage complet de « Mettre à jour depuis Internet » en consomme au plus quelques centaines, puisque l’app interroge Open Library en premier.</p>
+
+<h2>En cas de problème</h2>
+<div class="tw"><table>
+<thead><tr><th>Message dans l’app</th><th>Cause probable</th><th>Solution</th></tr></thead>
+<tbody>
+<tr><td>Code 403, « clé API refusée »</td><td>L’adresse du site ne correspond pas à la restriction, ou l’API Books n’est pas cochée ou pas activée.</td><td>Vérifiez l’adresse saisie à l’étape 4 (avec <code>/*</code>) et l’étape 2. Attendez quelques minutes après une modification.</td></tr>
+<tr><td>Code 400, « clé API non valide »</td><td>Clé mal copiée ou supprimée.</td><td>Recopiez-la depuis « Identifiants », ou créez-en une nouvelle.</td></tr>
+<tr><td>Code 429, « quota de votre projet atteint »</td><td>Quota quotidien épuisé.</td><td>Réessayez le lendemain, ou demandez une augmentation du quota.</td></tr>
+</tbody>
+</table></div>
+
+<h2>Changer ou supprimer la clé</h2>
+<p>Si la clé a été exposée, supprimez-la dans « Identifiants » et créez-en une nouvelle (étapes 3 et 4), puis remplacez-la dans l’app avec « Modifier ». Pour revenir au fonctionnement sans clé, utilisez « Modifier », puis « Supprimer ».</p>
+</main>
+</body>
+</html>

@@ -389,7 +389,7 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.11.0"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.12.1"; // tenir à jour avec CHANGELOG.md
 /* ---------- Couvertures (Open Library, puis Google Books) ---------- */
 const COVER_DELAY = 1100; // Open Library : environ 1 requête par seconde
 async function getJson(url){
@@ -398,6 +398,9 @@ async function getJson(url){
   catch(e){ return {ok:false, status:0}; } finally { clearTimeout(t); }
 }
 /* Google Books refuse les requêtes au-delà d’un quota : on arrête alors de l’interroger jusqu’au rechargement de l’app */
+/* Clé API Google Books : propre à cet appareil (stockage du navigateur), jamais écrite dans le fichier de bibliothèque ni dans le code publié */
+let googleKey = ""; try { googleKey = localStorage.getItem("bdlib:gkey") || ""; } catch(e){}
+const gUrl = u => googleKey ? `${u}&key=${encodeURIComponent(googleKey)}` : u;
 let googleBlocked = 0; // 0, ou le code d’erreur reçu (429, 403…)
 /* Résultat : {url} trouvée, {url:""} aucune couverture, ou {url:null, why} si un service n’a pas pu répondre (à réessayer plus tard) */
 async function findCover(isbn){
@@ -406,8 +409,8 @@ async function findCover(isbn){
   if (o.ok && o.json && Array.isArray(o.json.covers)){ const id = o.json.covers.find(x => x > 0); if (id) return {url:`https://covers.openlibrary.org/b/id/${id}-M.jpg`}; }
   let g = {ok:false, status:googleBlocked};
   if (!googleBlocked){
-    g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-    if (g.status === 429 || g.status === 403) googleBlocked = g.status;
+    g = await getJson(gUrl(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`));
+    if (g.status === 429 || g.status === 403 || (googleKey && g.status === 400)) googleBlocked = g.status;
   }
   const il = g.ok && g.json && g.json.items && g.json.items[0] && g.json.items[0].volumeInfo && g.json.items[0].volumeInfo.imageLinks;
   const u = il && (il.thumbnail || il.smallThumbnail);
@@ -420,7 +423,9 @@ async function findCover(isbn){
 function whyText(why){
   if (why === "offline") return "hors connexion";
   if (why === "network") return "aucun service ne répond";
-  if (/code (429|403)/.test(why)) return why + " : quota de requêtes probablement atteint, réessayez demain";
+  if (googleKey && /Google.*code 403/.test(why)) return why + " : clé API refusée, vérifiez ses restrictions dans la console Google Cloud";
+  if (googleKey && /Google.*code 400/.test(why)) return why + " : clé API non valide";
+  if (/code (429|403)/.test(why)) return why + (googleKey ? " : quota quotidien de votre projet Google atteint, réessayez demain" : " : quota de requêtes probablement atteint, réessayez demain ou ajoutez une clé API Google Books");
   return why + " indisponible";
 }
 const needsCover = a => /^\d{13}$/.test(a.e||"") && typeof a.c !== "string";
@@ -449,8 +454,8 @@ async function findLastVolume(s){
   if (o.ok){ answered = true; for (const d of ((o.json && o.json.docs) || [])) best = Math.max(best, take(volumeFromTitle([d.title, d.subtitle].filter(Boolean).join(" "), s.title))); }
   if (!googleBlocked){
     await new Promise(r => setTimeout(r, 300));
-    const g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:"${s.title}"`)}&langRestrict=fr&printType=books&maxResults=40&fields=items(volumeInfo(title,subtitle,seriesInfo))`);
-    if (g.status === 429 || g.status === 403) googleBlocked = g.status;
+    const g = await getJson(gUrl(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(`intitle:"${s.title}"`)}&langRestrict=fr&printType=books&maxResults=40&fields=items(volumeInfo(title,subtitle,seriesInfo))`));
+    if (g.status === 429 || g.status === 403 || (googleKey && g.status === 400)) googleBlocked = g.status;
     if (g.ok){ answered = true;
       for (const it of ((g.json && g.json.items) || [])){
         const v = it.volumeInfo || {}, full = [v.title, v.subtitle].filter(Boolean).join(" ");
@@ -515,6 +520,34 @@ async function fetchCoverFor(a){
   if (r.url !== null && typeof a.c !== "string"){ a.c = r.url; commit(); }
 }
 
+/* Réglage de la clé API Google Books */
+let keyEditing = false;
+function keyBox(){
+  const box = el("div",{class:"coverjob"});
+  if (!keyEditing){
+    box.append(el("span",{text: googleKey ? `Clé API Google Books : configurée sur cet appareil (…${googleKey.slice(-4)}).` : "Google Books sans clé API (quota partagé, souvent épuisé)."}),
+      el("button",{class:"linkbtn",type:"button",onclick:()=>{ keyEditing = true; fillFoot(); }}, googleKey ? "Modifier" : "Ajouter une clé"),
+      el("a",{class:"linkbtn",href:"cle-google-books.html"},"Comment obtenir une clé ?"));
+    return box;
+  }
+  const inp = el("input",{type:"text",autocomplete:"off",spellcheck:"false",placeholder:"AIza…",value:googleKey,"aria-label":"Clé API Google Books",style:"flex:1 1 220px;min-width:0;padding:6px 8px;border:1.5px solid var(--line);background:var(--surface);border-radius:3px"});
+  const msg = el("span",{class:"err"});
+  box.append(inp,
+    el("button",{class:"btn small",type:"button",onclick:()=>{
+      const v = inp.value.trim();
+      if (/^GOCSPX-/.test(v)){ msg.textContent = "Ceci est un code secret client OAuth : ne le mettez jamais dans l’app. Il faut une clé API (elle commence par AIza)."; return; }
+      if (/apps\.googleusercontent\.com$/.test(v)){ msg.textContent = "Ceci est un ID client OAuth. Il faut une clé API (elle commence par AIza)."; return; }
+      if (v && !/^AIza[0-9A-Za-z_\-]{35}$/.test(v)){ msg.textContent = "Format inattendu : une clé API Google commence par AIza et fait 39 caractères."; return; }
+      googleKey = v; googleBlocked = 0;
+      try { if (v) localStorage.setItem("bdlib:gkey", v); else localStorage.removeItem("bdlib:gkey"); } catch(e){}
+      keyEditing = false; fillFoot(); toast(v ? "Clé API enregistrée sur cet appareil." : "Clé API supprimée de cet appareil.");
+    }},"Enregistrer"),
+    googleKey ? el("button",{class:"btn small ghost",type:"button",onclick:()=>{ inp.value = ""; box.querySelector(".btn").click(); }},"Supprimer") : null,
+    el("button",{class:"btn small ghost",type:"button",onclick:()=>{ keyEditing = false; fillFoot(); }},"Annuler"),
+    el("a",{class:"linkbtn",href:"cle-google-books.html"},"Comment obtenir une clé ?"), msg);
+  setTimeout(()=>inp.focus(), 0);
+  return box;
+}
 /* Bas de page : changer de bibliothèque, avec confirmation si des modifications ne sont pas dans un fichier */
 let footConfirm = null;
 function fillFoot(){
@@ -541,6 +574,7 @@ function fillFoot(){
   }
   if (!coverJob.running && (missing || nSeries)) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:runCoverJob},"Mettre à jour depuis Internet"),
     `${missing ? `${missing} couverture${missing>1?"s":""} à chercher, ` : ""}${nSeries} série${nSeries>1?"s":""} à vérifier (environ ${Math.max(1, Math.ceil((missing*COVER_DELAY + nSeries*(COVER_DELAY+1500))/60000))} min, à laisser ouvert).`));
+  f.append(keyBox());
   f.append(el("button",{class:"linkbtn",type:"button",onclick:guard(openLibrary)},"Ouvrir une autre bibliothèque"),
            el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"),
            el("span",{class:"legend",style:"margin:0;margin-left:auto",text:"Version "+APP_VERSION}));
@@ -1174,8 +1208,8 @@ async function lookupIsbn(isbn){
     info.authors = names.join(", ");
   }
   if ((!info.title || !info.authors || !info.cover) && !googleBlocked){
-    const g = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-    if (g.status === 429 || g.status === 403) googleBlocked = g.status;
+    const g = await getJson(gUrl(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`));
+    if (g.status === 429 || g.status === 403 || (googleKey && g.status === 400)) googleBlocked = g.status;
     const item = g.ok && g.json && g.json.items && g.json.items[0], v = item && item.volumeInfo;
     if (v){
       info.sources.push("Google Books");
