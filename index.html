@@ -389,7 +389,7 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.12.1"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.13.0"; // tenir à jour avec CHANGELOG.md
 /* ---------- Couvertures (Open Library, puis Google Books) ---------- */
 const COVER_DELAY = 1100; // Open Library : environ 1 requête par seconde
 async function getJson(url){
@@ -428,7 +428,76 @@ function whyText(why){
   if (/code (429|403)/.test(why)) return why + (googleKey ? " : quota quotidien de votre projet Google atteint, réessayez demain" : " : quota de requêtes probablement atteint, réessayez demain ou ajoutez une clé API Google Books");
   return why + " indisponible";
 }
-const needsCover = a => /^\d{13}$/.test(a.e||"") && typeof a.c !== "string";
+/* ---------- Recherche par titre, série, tome et auteur (quand l’ISBN ne donne rien) ---------- */
+const lastName = n => { const w = String(n||"").trim().split(/\s+/); return w[w.length-1] || ""; };
+/* Le résultat correspond-il à l’ouvrage cherché ? Titre ou série présents, bon numéro de tome, auteur compatible */
+function textMatch(full, authors, q){
+  const f = norm(full);
+  const okSeries = q.series && f.includes(norm(q.series));
+  const okTitle = q.title && norm(q.title).length >= 4 && f.includes(norm(q.title));
+  if (!okSeries && !okTitle) return false;
+  if (q.tome && okSeries && !okTitle){
+    const after = f.slice(f.indexOf(norm(q.series)) + norm(q.series).length);
+    if (!new RegExp("(^|\\D)0*" + Number(q.tome) + "(\\D|$)").test(after)) return false;
+    if (BAD_EDITION.test(after)) return false;
+  }
+  // Auteur : au moins un des auteurs connus (l’ordre et la présence de traducteurs varient selon les sources)
+  const mine = (q.authors||[]).map(x => norm(lastName(x))).filter(x => x.length >= 2);
+  if (mine.length && authors && authors.length && !authors.some(x => mine.some(ln => norm(x).includes(ln)))) return false;
+  return true;
+}
+/* q = {series, title, tome, author}. Résultat : {info} trouvé, {info:null} rien trouvé, {info:null, why} service indisponible */
+async function lookupByText(q){
+  if (!navigator.onLine) return {info:null, why:"offline"};
+  const main = q.series || q.title; if (!main) return {info:null};
+  let firstMatch = null, errO = null, errG = null;
+  // Open Library : recherche par titre (+ auteur), donne l’identifiant de couverture
+  const params = `title=${encodeURIComponent(q.title && q.series ? q.series + " " + q.title : main)}`;
+  const o = await getJson(`https://openlibrary.org/search.json?${params}&fields=title,subtitle,cover_i,author_name,publisher&limit=20`);
+  if (!o.ok) errO = o.status;
+  for (const d of ((o.ok && o.json && o.json.docs) || [])){
+    const full = [d.title, d.subtitle].filter(Boolean).join(" ");
+    if (!textMatch(full, d.author_name, q)) continue;
+    const info = { title:full, authors:(d.author_name||[]).slice(0,3).join(", "), publisher:(d.publisher||[])[0]||"", date:"", cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : "", sources:["Open Library"] };
+    if (info.cover) return {info};
+    if (!firstMatch) firstMatch = info;
+  }
+  // Google Books : série, titre, numéro et auteur
+  if (!googleBlocked){
+    const parts = [];
+    if (q.series) parts.push(`intitle:"${q.series}"`);
+    if (q.title && q.title !== q.series) parts.push(q.series ? q.title : `intitle:"${q.title}"`);
+    if (q.tome) parts.push(String(q.tome));
+    const g = await getJson(gUrl(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(parts.join(" "))}&langRestrict=fr&printType=books&maxResults=20`));
+    if (g.status === 429 || g.status === 403 || (googleKey && g.status === 400)) googleBlocked = g.status;
+    if (!g.ok) errG = g.status;
+    for (const it of ((g.ok && g.json && g.json.items) || [])){
+      const v = it.volumeInfo || {}, full = [v.title, v.subtitle].filter(Boolean).join(" ");
+      if (!textMatch(full, v.authors, q)) continue;
+      const il = v.imageLinks, u = il && (il.thumbnail || il.smallThumbnail);
+      const info = { title:full, authors:(v.authors||[]).join(", "), publisher:v.publisher||"", date:normDate(v.publishedDate), cover: u ? u.replace(/^http:/,"https:").replace("&edge=curl","") : "", sources:["Google Books"] };
+      if (info.cover) return {info: firstMatch ? {...info, authors: firstMatch.authors || info.authors, sources:["Open Library","Google Books"]} : info};
+      if (!firstMatch) firstMatch = info;
+    }
+  } else errG = googleBlocked;
+  if (firstMatch) return {info:firstMatch};
+  if (errO !== null && errG !== null) return {info:null, why: errO === 0 && errG === 0 ? "network" : `Google Books (${errG ? "code "+errG : "pas de réponse"})`};
+  return {info:null};
+}
+const seriesOf = a => Object.values(S()).find(s => (s.albums||[]).includes(a));
+const queryFor = (a, s) => ({ series: s && s.type !== "One-shot" ? s.title : "", title: a.n || (s && s.type === "One-shot" ? s.title : ""), tome: a.t || "", authors: splitAuthors(a.a) });
+/* Couverture d’un ouvrage : par ISBN, puis par titre, série, tome et auteur */
+async function findCoverFor(a){
+  let r = {url:""};
+  if (/^\d{13}$/.test(a.e||"")){ r = await findCover(a.e); if (r.url) return r; }
+  await new Promise(res => setTimeout(res, 400));
+  const t = await lookupByText(queryFor(a, seriesOf(a)));
+  if (t.info && t.info.cover) return {url:t.info.cover};
+  if (r.url === null) return r;
+  if (t.why) return {url:null, why:t.why};
+  return {url:""};
+}
+const needsCover = a => typeof a.c !== "string";
 /* ---------- Dernier tome paru d’une série (Open Library, puis Google Books) ---------- */
 const BAD_EDITION = /int[ée]grale|coffret|hors[\s-]?s[ée]rie|artbook|art\s?book|art of|film|anime|guide|fanbook|data\s?book|perfect edition|deluxe|double|3[\s-]en[\s-]1|2[\s-]en[\s-]1|omnibus|collector|roman|novel|light novel|calendrier|agenda|coloriage|carnet/i;
 const eligibleSeries = s => s.type !== "One-shot" && !s.totalLock && ((s.albums||[]).some(a => Number.isFinite(tomeNum(a.t))) || (s.total||0) > 1);
@@ -478,7 +547,7 @@ async function runCoverJob(){
   for (const a of todo){
     if (coverJob.stop){ interrupted = "arrêtée"; break; }
     if (!navigator.onLine){ interrupted = "interrompue : hors connexion"; break; }
-    const r = await findCover(a.e);
+    const r = await findCoverFor(a);
     if (r.url === null){
       coverJob.skipped++; coverJob.why = r.why;
       if (r.why === "network" || r.why === "offline"){ if (++netErrors >= 5){ interrupted = "interrompue : aucun service ne répond"; break; } }
@@ -516,7 +585,7 @@ async function runCoverJob(){
 /* Couverture d’un ouvrage qu’on vient d’ajouter */
 async function fetchCoverFor(a){
   if (!needsCover(a)) return;
-  const r = await findCover(a.e);
+  const r = await findCoverFor(a);
   if (r.url !== null && typeof a.c !== "string"){ a.c = r.url; commit(); }
 }
 
@@ -527,7 +596,7 @@ function keyBox(){
   if (!keyEditing){
     box.append(el("span",{text: googleKey ? `Clé API Google Books : configurée sur cet appareil (…${googleKey.slice(-4)}).` : "Google Books sans clé API (quota partagé, souvent épuisé)."}),
       el("button",{class:"linkbtn",type:"button",onclick:()=>{ keyEditing = true; fillFoot(); }}, googleKey ? "Modifier" : "Ajouter une clé"),
-      el("a",{class:"linkbtn",href:"cle-google-books.html"},"Comment obtenir une clé ?"));
+      el("a",{class:"linkbtn",href:"specification.html#cle-api-google-books"},"Comment obtenir une clé ?"));
     return box;
   }
   const inp = el("input",{type:"text",autocomplete:"off",spellcheck:"false",placeholder:"AIza…",value:googleKey,"aria-label":"Clé API Google Books",style:"flex:1 1 220px;min-width:0;padding:6px 8px;border:1.5px solid var(--line);background:var(--surface);border-radius:3px"});
@@ -544,7 +613,7 @@ function keyBox(){
     }},"Enregistrer"),
     googleKey ? el("button",{class:"btn small ghost",type:"button",onclick:()=>{ inp.value = ""; box.querySelector(".btn").click(); }},"Supprimer") : null,
     el("button",{class:"btn small ghost",type:"button",onclick:()=>{ keyEditing = false; fillFoot(); }},"Annuler"),
-    el("a",{class:"linkbtn",href:"cle-google-books.html"},"Comment obtenir une clé ?"), msg);
+    el("a",{class:"linkbtn",href:"specification.html#cle-api-google-books"},"Comment obtenir une clé ?"), msg);
   setTimeout(()=>inp.focus(), 0);
   return box;
 }
@@ -563,6 +632,7 @@ function fillFoot(){
   const guard = action => () => { if (safelySaved()) action(); else { footConfirm = action; fillFoot(); } };
   const missing = Object.values(S()).reduce((t,s)=>t+(s.albums||[]).filter(needsCover).length, 0);
   const nSeries = Object.values(S()).filter(eligibleSeries).length;
+  const notFound = Object.values(S()).reduce((t,s)=>t+(s.albums||[]).filter(a=>a.c==="").length, 0);
   if (coverJob.running) f.append(el("div",{class:"coverjob"},
     coverJob.phase === "covers" ? `Couvertures : ${coverJob.done} / ${coverJob.total}, ${coverJob.found} trouvée${coverJob.found>1?"s":""}${coverJob.skipped ? `, ${coverJob.skipped} à réessayer` : ""}.`
       : `Nombre de tomes : ${coverJob.sdone} / ${coverJob.stotal} séries, ${coverJob.changes.length} mise${coverJob.changes.length>1?"s":""} à jour.`,
@@ -574,10 +644,16 @@ function fillFoot(){
   }
   if (!coverJob.running && (missing || nSeries)) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:runCoverJob},"Mettre à jour depuis Internet"),
     `${missing ? `${missing} couverture${missing>1?"s":""} à chercher, ` : ""}${nSeries} série${nSeries>1?"s":""} à vérifier (environ ${Math.max(1, Math.ceil((missing*COVER_DELAY + nSeries*(COVER_DELAY+1500))/60000))} min, à laisser ouvert).`));
+  if (!coverJob.running && notFound) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:()=>{
+      Object.values(S()).forEach(s => (s.albums||[]).forEach(a => { if (a.c === "") delete a.c; }));
+      commit(); runCoverJob();
+    }},"Réessayer les couvertures introuvables"),
+    `${notFound} ouvrage${notFound>1?"s":""} sans couverture, à rechercher aussi par titre, série, tome et auteur.`));
   f.append(keyBox());
   f.append(el("button",{class:"linkbtn",type:"button",onclick:guard(openLibrary)},"Ouvrir une autre bibliothèque"),
            el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"),
-           el("span",{class:"legend",style:"margin:0;margin-left:auto",text:"Version "+APP_VERSION}));
+           el("a",{class:"linkbtn",href:"specification.html",style:"margin-left:auto"},"Spécification"),
+           el("span",{class:"legend",style:"margin:0",text:"Version "+APP_VERSION}));
 }
 function renderWelcome(){
   lastView = "welcome"; document.title = "Mes Livres";
@@ -989,11 +1065,17 @@ function editForm(id, a){
     el("label",{class:"full"},"Couverture (adresse de l’image, vide = aucune)", el("span",{class:"eanrow"}, el("input",{name:"c",type:"url",autocomplete:"off",value:a.c||""}),
       el("button",{class:"btn small ghost",type:"button",onclick:async e=>{
         const isbn = normalizeIsbn(f.querySelector("[name=e]").value);
-        if (!isbn){ err.textContent = "Il faut un ISBN valide pour chercher la couverture."; return; }
         e.target.disabled = true; err.textContent = "";
-        const r = await findCover(isbn), url = r.url; e.target.disabled = false;
+        let r = isbn ? await findCover(isbn) : {url:""};
+        if (!r.url){
+          const v = n => (f.querySelector(`[name=${n}]`).value||"").trim();
+          const sName = v("series"), q = { series: sName, title: v("n") || (sName ? "" : s.title), tome: v("t"), authors: splitAuthors(v("a")) };
+          const t = await lookupByText(q);
+          if (t.info && t.info.cover) r = {url:t.info.cover}; else if (r.url !== null && t.why) r = {url:null, why:t.why};
+        }
+        const url = r.url; e.target.disabled = false;
         if (url === null) err.textContent = "Recherche impossible pour l’instant : " + whyText(r.why) + ".";
-        else if (!url) err.textContent = "Aucune couverture trouvée pour cet ISBN.";
+        else if (!url) err.textContent = "Aucune couverture trouvée, ni par ISBN ni par titre et auteur.";
         else f.querySelector("[name=c]").value = url;
       }},"Chercher"))),
     err,
@@ -1030,7 +1112,7 @@ function openAdd(tome){
     status.textContent = "Recherche des infos sur Open Library (puis Google Books si besoin)…";
     const info = await lookupIsbn(code);
     if (!f.isConnected) return;
-    if (!info){ status.textContent = "Aucune info trouvée en ligne pour cet ISBN : complétez la fiche."; return; }
+    if (!info){ status.textContent = "Aucune info trouvée pour cet ISBN. Remplissez le titre, la série ou l’auteur, puis « Chercher par titre et auteur »."; return; }
     if (!tome) set("t", info.tome);
     set("n", albumTitle(info.title, s.title)); set("a", info.authors); set("d", info.date);
     set("p", info.price != null ? String(info.price).replace(".",",") : "");
@@ -1042,6 +1124,20 @@ function openAdd(tome){
     el("label",null,"Tome", el("input",{name:"t",type:"text",inputmode:"numeric",value:tome??"",autocomplete:"off"})),
     el("label",{class:"wide"},"Titre", el("input",{name:"n",autocomplete:"off"})),
     el("label",{class:"full"},"Auteurs", el("input",{name:"a",autocomplete:"off",value:(s.albums||[]).slice(-1)[0]?.a||""})),
+    el("div",{class:"full"}, el("button",{class:"btn small ghost",type:"button",onclick:async e=>{
+      const v = n => { const i = f.querySelector(`[name=${n}]`); return i ? (i.value||"").trim() : ""; };
+      const q = { series: s.title, title: v("n"), tome: v("t"), authors: splitAuthors(v("a")) };
+      if (!q.series && !q.title){ status.textContent = "Indiquez au moins le titre ou la série."; return; }
+      e.target.disabled = true; status.textContent = "Recherche par titre, série, tome et auteur…";
+      const r = await lookupByText(q); e.target.disabled = false;
+      if (!f.isConnected) return;
+      if (!r.info){ status.textContent = r.why ? "Recherche impossible pour l’instant : " + whyText(r.why) + "." : "Rien trouvé par titre et auteur : complétez la fiche."; return; }
+      const info = r.info;
+      set("a", info.authors);  set("d", info.date);
+      if (info.cover) foundCover = info.cover;
+      status.replaceChildren(...[info.cover ? cover(info.title, false, info.cover) : null,
+        el("span",{text:`Trouvé sur ${info.sources.join(" et ")} : « ${info.title} »${info.cover ? ", avec la couverture" : ""}. Vérifiez la fiche avant d’ajouter.`})].filter(Boolean));
+    }},"Chercher par titre et auteur")),
     el("label",null,"Date de parution", el("input",{name:"d",type:"date"})),
     el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off"})),
     el("div",{class:"checks full"}, el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"o",checked:true}), "Détenu"), el("label",{class:"readbox"}, el("input",{type:"checkbox",name:"r"}), "Lu")),
@@ -1314,7 +1410,7 @@ async function showAddForm(isbn){
     status.textContent = "Recherche des infos sur Open Library (puis Google Books si besoin)…";
     const info = await lookupIsbn(code);
     if (!f.isConnected) return;
-    if (!info){ status.textContent = "Aucune info trouvée en ligne pour cet ISBN : complétez la fiche."; return; }
+    if (!info){ status.textContent = "Aucune info trouvée pour cet ISBN. Remplissez le titre, la série ou l’auteur, puis « Chercher par titre et auteur »."; return; }
     // Série : celle indiquée par la source, sinon une série existante dont le nom figure dans le titre
     const g = guessSeries(info);
     const known = info.series && Object.values(S()).find(s => norm(s.title) === norm(info.series));
@@ -1336,6 +1432,20 @@ async function showAddForm(isbn){
     el("label",{class:"wide"},"Série (facultatif)", seriesInput), dl,
     el("label",null,"Tome", el("input",{name:"t",inputmode:"numeric",autocomplete:"off"})),
     catLabel,
+    el("div",{class:"full"}, el("button",{class:"btn small ghost",type:"button",onclick:async e=>{
+      const v = n => { const i = f.querySelector(`[name=${n}]`); return i ? (i.value||"").trim() : ""; };
+      const q = { series: v("series"), title: v("n"), tome: v("t"), authors: splitAuthors(v("a")) };
+      if (!q.series && !q.title){ status.textContent = "Indiquez au moins le titre ou la série."; return; }
+      e.target.disabled = true; status.textContent = "Recherche par titre, série, tome et auteur…";
+      const r = await lookupByText(q); e.target.disabled = false;
+      if (!f.isConnected) return;
+      if (!r.info){ status.textContent = r.why ? "Recherche impossible pour l’instant : " + whyText(r.why) + "." : "Rien trouvé par titre et auteur : complétez la fiche."; return; }
+      const info = r.info;
+      set("a", info.authors); set("pub", info.publisher); set("d", info.date);
+      if (info.cover) foundCover = info.cover;
+      status.replaceChildren(...[info.cover ? cover(info.title, false, info.cover) : null,
+        el("span",{text:`Trouvé sur ${info.sources.join(" et ")} : « ${info.title} »${info.cover ? ", avec la couverture" : ""}. Vérifiez la fiche avant d’ajouter.`})].filter(Boolean));
+    }},"Chercher par titre et auteur")),
     el("label",null,"Éditeur", el("input",{name:"pub",autocomplete:"off"})),
     el("label",null,"Date de parution", el("input",{name:"d",type:"date"})),
     el("label",null,"Prix (€)", el("input",{name:"p",inputmode:"decimal",autocomplete:"off"})),

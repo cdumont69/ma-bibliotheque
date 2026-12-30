@@ -4,6 +4,21 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.13.0] — 2026-12-28 — cache `bdlib-v22`
+### Added
+- Search by series, title, volume number and authors when the ISBN gives nothing (the ISBN known by a source can differ from the one printed on the book) or when there is no ISBN: Open Library `search.json`, then Google Books. A result is kept only if its title contains the series or the item title, has the right volume number, is not a box set or complete edition, and shares at least one author's last name.
+- Used by the online update (covers), by the "Chercher" cover button of the edit form, and by a new "Chercher par titre et auteur" button in both add forms.
+- "Réessayer les couvertures introuvables" button: searches again every item marked without cover, including those searched before this version.
+### Changed
+- Items without an ISBN are now included in the cover search (by title and author).
+- Authors are only used to check results, not to build the queries, because their order and the presence of translators vary between sources.
+
+## [1.12.2] — 2026-12-28 — cache `bdlib-v21`
+### Changed
+- `cle-google-books.html` replaced by `specification.html`: functional and technical specification of the app (concepts and rules, screens, add/edit flows, ISBN scanning, online services, saving and sync, offline behaviour, architecture, service worker caches, API endpoints, full file format, browser storage, browser support, release process, security, known limitations), with the Google Books API key procedure as an appendix. Available offline.
+### Added
+- "Spécification" link at the bottom of the home screen; "Comment obtenir une clé ?" now opens the appendix.
+
 ## [1.12.1] — 2026-12-28 — cache `bdlib-v20`
 ### Added
 - `cle-google-books.html`: step-by-step guide (in French) to create a Google Cloud project, enable the Books API, create and restrict an API key, add it to the app, check the quota and troubleshoot errors. Available offline.

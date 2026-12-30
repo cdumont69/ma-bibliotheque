@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spécification | Mes Livres</title>
+<meta name="theme-color" content="#1A2238">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--paper:#EEF1F3;--surface:#FFFFFF;--ink:#1A2238;--muted:#566077;--line:#CBD2DA;--cyan:#0089AD;--magenta:#C8006A;--ok:#0B7A55;--warnbg:#FFF4D6;--danger:#B3261E;
+  --display:"Anybody","Arial Narrow","Roboto Condensed","Helvetica Neue",Arial,sans-serif;--body:"Public Sans","Segoe UI",Roboto,Helvetica,Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#121725;--surface:#1A2032;--ink:#E7EBF2;--muted:#9AA3B6;--line:#2D354A;--cyan:#3FC0E0;--magenta:#FF5AA8;--ok:#4CD19A;--warnbg:#3A3214;--danger:#FF8A80;color-scheme:dark}}
+*{box-sizing:border-box}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--body);padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+main{max-width:820px;margin:0 auto;padding:20px 20px 72px}
+a{color:var(--cyan)}
+.back{display:inline-block;margin-bottom:14px;color:var(--muted);text-decoration:none;font-weight:600}
+h1{font-family:var(--display);font-weight:900;font-size:clamp(2rem,7vw,3rem);line-height:1.05;margin:0;padding-bottom:12px;border-bottom:3px solid var(--ink)}
+h2{font-family:var(--display);font-weight:850;font-size:1.6rem;line-height:1.15;margin:44px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+h3{font-family:var(--display);font-weight:800;font-size:1.2rem;margin:26px 0 6px}
+.lead{color:var(--muted)}
+.meta{color:var(--muted);font-size:.9rem;margin:10px 0 0}
+ol,ul{padding-left:1.4em}li{margin:4px 0}
+code,.v{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:1px 5px;overflow-wrap:anywhere}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:12px;overflow-x:auto;font-size:.85rem;line-height:1.45}
+pre code{border:0;padding:0;background:none}
+.box{background:var(--surface);border:1.5px solid var(--line);border-left:5px solid var(--cyan);border-radius:3px;padding:12px 16px;margin:16px 0}
+.box.warn{border-left-color:var(--danger);background:var(--warnbg)}
+.box p{margin:4px 0}
+.tw{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;background:var(--surface)}
+nav.toc{background:var(--surface);border:1.5px solid var(--line);border-radius:3px;padding:12px 18px;margin:20px 0}
+nav.toc ol{margin:6px 0;columns:2 260px}
+nav.toc li{break-inside:avoid}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">‹ Retour à Mes Livres</a>
+<h1>Mes Livres : spécification fonctionnelle et technique</h1>
+<p class="meta">Version de l’application décrite : <strong>1.13.0</strong> (cache <code>bdlib-v22</code>). Ce document est mis à jour avec chaque version ; l’historique détaillé est dans <code>CHANGELOG.md</code>.</p>
+
+<nav class="toc" aria-label="Sommaire"><strong>Sommaire</strong>
+<ol>
+<li><a href="#objet">Objet et périmètre</a></li>
+<li><a href="#concepts">Concepts et règles de gestion</a></li>
+<li><a href="#ecrans">Écrans et fonctions</a></li>
+<li><a href="#saisie">Ajout, modification, suppression</a></li>
+<li><a href="#isbn">ISBN et appareil photo</a></li>
+<li><a href="#internet">Services en ligne</a></li>
+<li><a href="#sauvegarde">Sauvegarde et synchronisation</a></li>
+<li><a href="#hors-connexion">Fonctionnement hors connexion</a></li>
+<li><a href="#architecture">Architecture technique</a></li>
+<li><a href="#format">Format du fichier de bibliothèque</a></li>
+<li><a href="#stockage">Stockage dans le navigateur</a></li>
+<li><a href="#compatibilite">Compatibilité navigateurs</a></li>
+<li><a href="#deploiement">Déploiement et versions</a></li>
+<li><a href="#securite">Sécurité et confidentialité</a></li>
+<li><a href="#limites">Limites connues</a></li>
+<li><a href="#cle-api-google-books">Annexe : clé API Google Books</a></li>
+</ol>
+</nav>
+
+<h2 id="objet">1. Objet et périmètre</h2>
+<p>Mes Livres est une application web installable (PWA) pour gérer une bibliothèque personnelle de livres, bandes dessinées, mangas et comics : ce que l’on possède, ce que l’on a lu, ce qu’il reste à lire, rangé par série et par auteur.</p>
+<ul>
+<li><strong>Utilisateur :</strong> une seule personne, sur plusieurs appareils (téléphone Android, ordinateur).</li>
+<li><strong>Données :</strong> un fichier <code>.json</code> appartenant à l’utilisateur, rangé dans son Google Drive. Aucun serveur ni compte propre à l’app.</li>
+<li><strong>Hébergement :</strong> fichiers statiques sur GitHub Pages, en HTTPS.</li>
+<li><strong>Hors périmètre :</strong> partage entre plusieurs personnes, synchronisation automatique entre appareils, gestion de prêts.</li>
+</ul>
+
+<h2 id="concepts">2. Concepts et règles de gestion</h2>
+<h3>Bibliothèque, série, ouvrage</h3>
+<ul>
+<li><strong>Bibliothèque :</strong> l’ensemble des données, enregistré dans un fichier. On peut en avoir plusieurs (par exemple une pour sa collection, une pour ses lectures empruntées) et passer de l’une à l’autre.</li>
+<li><strong>Série :</strong> regroupe des ouvrages. Elle a un titre, une catégorie, un éditeur, une collection et un nombre de tomes parus (facultatif).</li>
+<li><strong>Livre seul (one-shot) :</strong> un ouvrage sans série est rangé dans une série d’un seul tome qui porte son titre (type <code>One-shot</code>). Si son titre change, celui de la série suit.</li>
+<li><strong>Ouvrage :</strong> un tome ou un livre, avec numéro de tome, titre, auteurs, ISBN, date de parution, prix, couverture, et deux états : <em>lu</em> et <em>détenu</em>.</li>
+<li><strong>Catégories :</strong> Livres, BD, Mangas, Comics, Autre (au niveau de la série).</li>
+</ul>
+<h3>États et comptages</h3>
+<div class="tw"><table>
+<thead><tr><th>Notion</th><th>Règle</th></tr></thead>
+<tbody>
+<tr><td>Détenu</td><td>Valeur explicite vraie/fausse pour chaque ouvrage (jamais implicite). Un ouvrage non détenu (emprunté, à acheter…) reste dans la série.</td></tr>
+<tr><td>Lu</td><td>Valeur vraie/fausse pour chaque ouvrage.</td></tr>
+<tr><td>À lire</td><td>Tout ouvrage non lu, détenu ou non.</td></tr>
+<tr><td>Nombre d’ouvrages, « X sur Y tomes »</td><td>Tous les ouvrages enregistrés comptent, détenus ou non. Y est le nombre de tomes parus de la série.</td></tr>
+<tr><td>Tome manquant</td><td>Numéro de 1 à max(Y, plus grand numéro enregistré) sans ouvrage enregistré.</td></tr>
+<tr><td>Série complète</td><td>Nombre d’ouvrages ≥ Y (compte affiché en vert).</td></tr>
+</tbody>
+</table></div>
+<h3>Règles d’unicité et de cohérence</h3>
+<ul>
+<li>Un ISBN ne peut figurer qu’une fois dans la bibliothèque.</li>
+<li>Un numéro de tome ne peut figurer qu’une fois dans une série.</li>
+<li>Une série est créée automatiquement quand on ajoute un ouvrage avec un nom de série inconnu. Elle est supprimée automatiquement quand son dernier ouvrage est déplacé ailleurs.</li>
+<li>Le nombre de tomes parus d’une série ne baisse jamais automatiquement (voir <a href="#tomes-en-ligne">mise à jour en ligne</a>).</li>
+</ul>
+
+<h2 id="ecrans">3. Écrans et fonctions</h2>
+<h3>Écran d’accueil (première ouverture)</h3>
+<p>Tant qu’aucune bibliothèque n’est ouverte sur l’appareil : « Créer une nouvelle bibliothèque » (nouveau fichier vide) ou « Ouvrir une bibliothèque existante » (choix d’un fichier <code>.json</code>).</p>
+<h3>Page principale</h3>
+<ul>
+<li><strong>Barre de sauvegarde</strong> en haut : état de l’enregistrement (voir <a href="#sauvegarde">§7</a>).</li>
+<li><strong>Compteurs :</strong> ouvrages, séries, ouvrages par catégorie, lus, à lire.</li>
+<li><strong>Actions :</strong> « Scanner un ISBN », « Ajouter à la main ».</li>
+<li><strong>Vues :</strong> « Par série » ou « Par auteur » (choix mémorisé sur l’appareil).</li>
+<li><strong>Recherche :</strong> vue par série : titre de série, éditeur, auteurs, titres d’ouvrages, ISBN. Vue par auteur : nom, titres de séries et d’ouvrages. Accents et majuscules ignorés.</li>
+<li><strong>Filtres (boutons) :</strong> Tout, Livres, BD, Mangas, Comics, À lire, Lu. Une catégorie se combine avec À lire ou Lu ; À lire et Lu s’excluent ; Tout remet tous les filtres à zéro.</li>
+<li><strong>Tris, vue par série :</strong> A à Z, Z à A, Plus de tomes, Moins complètes d’abord, Ajoutées récemment (date d’ajout du dernier ouvrage).</li>
+<li><strong>Tris, vue par auteur :</strong> nom de A à Z, de Z à A (sur le dernier mot du nom), Plus d’ouvrages.</li>
+<li><strong>Ligne de série :</strong> couverture (celle du premier tome qui en a une, sinon une tuile colorée avec initiales), titre, catégorie, éditeur (ou auteurs pour un livre), compte « X / Y ». Avec le filtre Lu ou À lire, le compte devient « N lus sur X » ou « N à lire sur X ».</li>
+<li><strong>Bas de page :</strong> mise à jour depuis Internet, clé API Google Books, ouvrir une autre bibliothèque, créer une nouvelle bibliothèque, numéro de version.</li>
+</ul>
+<h3>Page d’une série</h3>
+<ul>
+<li>En-tête : couverture, titre, catégorie, éditeur, type, collection, « X sur Y tomes », modification du nombre de tomes parus, mention « Nombre trouvé en ligne » ou verrou (voir <a href="#tomes-en-ligne">§6</a>).</li>
+<li><strong>Synthèse des tomes :</strong> une case par numéro. Plein bleu nuit : détenu, à lire. Plein vert : détenu, lu. Contour plein : non détenu (vert s’il est lu). Pointillés : manquant ; toucher un numéro manquant ouvre l’ajout de ce tome, toucher un numéro enregistré ouvre sa modification.</li>
+<li>Bouton « Tout marquer lu » / « Tout marquer non lu ».</li>
+<li><strong>Liste des ouvrages</strong> par numéro : vignette, titre, date, auteurs, ISBN, prix ; cases Détenu et Lu ; Modifier ; Retirer (avec confirmation). Les ouvrages non détenus sont grisés.</li>
+<li>« Ajouter un tome » ; « Supprimer la série » (avec confirmation).</li>
+</ul>
+<h3>Fiche auteur</h3>
+<p>Nombre d’ouvrages, de séries et de lus ; ouvrages regroupés par série, avec co-auteurs et case Lu. Les auteurs sont identifiés par leur nom écrit à l’identique (accents et majuscules ignorés).</p>
+
+<h2 id="saisie">4. Ajout, modification, suppression</h2>
+<h3>Ajouter un ouvrage (accueil)</h3>
+<ol>
+<li>Le premier champ est l’ISBN, avec « Scanner » et « Rechercher ». Un ISBN valide, scanné ou tapé, déclenche aussitôt la recherche.</li>
+<li>S’il est déjà dans la bibliothèque, l’app l’indique avec un lien vers l’ouvrage.</li>
+<li>Sinon, elle interroge Open Library puis Google Books si besoin, et remplit titre, auteurs, série, tome, éditeur, date, prix et couverture. Seuls les champs vides ou déjà remplis automatiquement sont modifiés, jamais une saisie manuelle.</li>
+<li>Champs : ISBN, titre, auteurs (séparés par des virgules), série (facultative ; liste des séries existantes proposée), tome, catégorie (si nouvelle série), éditeur, date, prix, Détenu (coché par défaut), Lu.</li>
+<li>Sans série, l’ouvrage devient un livre seul. Avec une série inconnue, elle est créée.</li>
+<li>Si l’ISBN ne donne rien (l’ISBN d’une source peut différer de celui imprimé sur le livre) ou en l’absence d’ISBN : bouton « Chercher par titre et auteur », qui utilise la série, le titre, le numéro de tome et les auteurs saisis (voir <a href="#recherche-texte">§6</a>).</li>
+</ol>
+<h3>Ajouter un tome (page de série)</h3>
+<p>Même principe, ISBN en premier, série imposée ; le titre trouvé est débarrassé du nom de série et du numéro de tome.</p>
+<h3>Modifier un ouvrage</h3>
+<p>Tome, titre, auteurs, ISBN, date, prix, série, catégorie, adresse de la couverture (avec « Chercher » : par ISBN, puis par titre, série, tome et auteurs). Changer de série déplace l’ouvrage vers une série existante ou nouvelle ; la série d’origine vidée est supprimée. Vider le champ Série d’un livre en fait un livre seul.</p>
+<h3>Supprimer</h3>
+<p>« Retirer » supprime un ouvrage ; « Supprimer la série » supprime la série et tous ses ouvrages. Les deux demandent confirmation.</p>
+
+<h2 id="isbn">5. ISBN et appareil photo</h2>
+<ul>
+<li><strong>Lecture du code-barres</strong> (EAN-13) en continu, avec l’API <code>BarcodeDetector</code> du navigateur (Chrome Android). Fonctionne hors connexion.</li>
+<li><strong>Lecture du texte « ISBN … »</strong> sur demande, par reconnaissance de caractères (Tesseract.js 5.1.1, environ 10 à 15 Mo téléchargés la première fois) sur la zone du cadre affiché.</li>
+<li><strong>Saisie manuelle</strong> toujours possible.</li>
+<li><strong>Validation :</strong> clé de contrôle ISBN-13/EAN-13 vérifiée ; un ISBN-10 est converti en ISBN-13 ; tirets et espaces ignorés. Un numéro invalide est refusé.</li>
+<li>L’appareil photo exige une page en HTTPS et l’autorisation de l’utilisateur.</li>
+</ul>
+
+<h2 id="internet">6. Services en ligne</h2>
+<h3>Recherche des infos d’un ISBN</h3>
+<ol>
+<li><strong>Open Library</strong> : édition (<code>/isbn/{isbn}.json</code>), puis fiche de chaque auteur (jusqu’à 3), ou auteurs de l’œuvre si l’édition n’en a pas.</li>
+<li><strong>Google Books</strong> (<code>/books/v1/volumes?q=isbn:{isbn}</code>) seulement si le titre, les auteurs ou la couverture manquent encore. C’est la seule source du prix (en euros).</li>
+<li>Série et tome : champ série d’Open Library (« Akira ; 3 »), numéro de série Google, ou titre (« Tome 3 », « T. 3 », « Vol. 3 »). Dates converties en AAAA-MM-JJ ; une date incomplète reste vide.</li>
+</ol>
+<h3 id="recherche-texte">Recherche par titre, série, tome et auteur</h3>
+<p>Utilisée quand la recherche par ISBN ne trouve rien, ou pour un ouvrage sans ISBN.</p>
+<ol>
+<li><strong>Open Library</strong> : <code>search.json?title={série et titre}</code>, 20 résultats, avec identifiant de couverture.</li>
+<li><strong>Google Books</strong> : <code>intitle:"{série}" {titre} {numéro}</code>, en français, 20 résultats.</li>
+<li>Un résultat n’est retenu que s’il correspond : son titre contient la série ou le titre de l’ouvrage (4 caractères au moins) ; si seule la série correspond, le bon numéro de tome doit figurer après son nom et l’édition ne doit pas être un coffret, une intégrale, etc. ; si les deux côtés ont des auteurs, au moins un nom de famille doit être commun (l’ordre et les traducteurs varient selon les sources, donc les auteurs ne servent qu’à valider, pas à chercher).</li>
+<li>Un résultat avec couverture est préféré ; sinon le premier résultat correspondant fournit les autres infos.</li>
+</ol>
+<h3>Mettre à jour depuis Internet</h3>
+<p>Bouton en bas de l’accueil, à laisser tourner app ouverte, avec progression et bouton Arrêter. Deux étapes :</p>
+<ol>
+<li><strong>Couvertures</strong> des ouvrages jamais cherchés : par ISBN (Open Library, adresse de l’image par son identifiant, puis Google Books), puis par titre, série, tome et auteur si l’ISBN ne donne rien ou est absent. Environ 1 à 3 secondes par ouvrage ; enregistrement tous les 10 ouvrages.</li>
+<li id="tomes-en-ligne"><strong>Nombre de tomes</strong> de chaque série (livres seuls et séries verrouillées exclus) : recherche des éditions françaises dont le titre commence par le nom de la série (Open Library <code>search.json</code>, Google Books <code>intitle:</code> avec <code>langRestrict=fr</code>), extraction du plus grand numéro de tome, puis nombre de tomes = max(valeur actuelle, numéro trouvé). Enregistrement toutes les 5 séries.</li>
+</ol>
+<p><strong>Garde-fous :</strong> sont ignorés les coffrets, intégrales, hors-séries, films, artbooks, guides, romans, éditions spéciales, et tout numéro supérieur à max(2 × le plus grand numéro connu + 20, 40). La liste des séries modifiées est affichée à la fin.</p>
+<p><strong>Couvertures introuvables :</strong> le bouton « Réessayer les couvertures introuvables » remet en recherche tous les ouvrages marqués sans couverture (<code>c: ""</code>), y compris ceux cherchés avant l’ajout de la recherche par titre, puis lance la mise à jour.</p>
+<p><strong>Verrou :</strong> si l’utilisateur baisse à la main un nombre fixé automatiquement, la série est verrouillée (<code>totalLock</code>) et la mise à jour ne la touche plus, jusqu’à « Réautoriser ».</p>
+<h3>Erreurs et quotas</h3>
+<ul>
+<li>Un ouvrage ou une série qu’un service n’a pas pu traiter est laissé pour un passage ultérieur ; la recherche continue. Elle s’interrompt après 5 échecs réseau consécutifs ou hors connexion.</li>
+<li>Après un refus de Google Books (codes 429 ou 403, ou 400 avec une clé), Google n’est plus interrogé jusqu’au prochain lancement.</li>
+<li>Le résultat de la dernière mise à jour (nombres, raisons des échecs avec service et code) reste affiché en bas de l’accueil.</li>
+<li>Une clé API Google Books facultative donne un quota propre au projet de l’utilisateur (voir <a href="#cle-api-google-books">annexe</a>).</li>
+</ul>
+
+<h2 id="sauvegarde">7. Sauvegarde et synchronisation</h2>
+<ul>
+<li><strong>Copie dans le navigateur :</strong> chaque modification est enregistrée immédiatement dans le stockage local de l’appareil.</li>
+<li><strong>Fichier de bibliothèque (Chrome, Edge, Chrome Android) :</strong> le fichier choisi ou créé est lié ; chaque modification y est écrite automatiquement (après 0,4 s). À chaque ouverture de l’app, il faut réautoriser l’accès avec « Reconnecter ».</li>
+<li><strong>Autres navigateurs (Firefox, Safari) :</strong> « Exporter la sauvegarde » télécharge le fichier, ou ouvre le menu de partage sur téléphone (pour l’envoyer dans Drive).</li>
+<li><strong>Barre d’état :</strong> verte quand tout est dans le fichier, jaune quand des modifications ne sont que dans l’appareil. Fermer l’onglet dans ce cas déclenche un avertissement.</li>
+<li><strong>Conflit :</strong> en reconnectant un fichier plus récent que la copie locale alors que celle-ci a des modifications non sauvegardées, l’app demande quelle version garder. Elle ne fusionne pas.</li>
+<li><strong>Plusieurs appareils :</strong> le même fichier dans Drive est ouvert sur chaque appareil. Ne pas modifier sur deux appareils en même temps.</li>
+<li><strong>Changer de bibliothèque :</strong> « Ouvrir une autre bibliothèque » ou « Créer une nouvelle bibliothèque », avec confirmation si des modifications seraient perdues.</li>
+</ul>
+
+<h2 id="hors-connexion">8. Fonctionnement hors connexion</h2>
+<ul>
+<li>L’app s’ouvre et fonctionne entièrement sans réseau une fois chargée une première fois (service worker).</li>
+<li>Couvertures déjà affichées, polices et fichiers de reconnaissance de texte déjà téléchargés : gardés en cache.</li>
+<li>Indisponibles sans réseau : recherche d’infos par ISBN, couvertures jamais affichées, mise à jour depuis Internet, première utilisation de la lecture du texte.</li>
+</ul>
+
+<h2 id="architecture">9. Architecture technique</h2>
+<ul>
+<li>Application statique sans framework ni étape de compilation : HTML, CSS et JavaScript dans <code>index.html</code>.</li>
+<li>Aucun serveur applicatif : seules les API publiques d’Open Library et de Google Books sont appelées depuis le navigateur.</li>
+<li>Navigation par ancre : <code>#serie-{id}</code> (page de série), <code>#auteur-{slug}</code> (fiche auteur), vide pour l’accueil.</li>
+</ul>
+<div class="tw"><table>
+<thead><tr><th>Fichier</th><th>Rôle</th></tr></thead>
+<tbody>
+<tr><td><code>index.html</code></td><td>Toute l’application. Constante <code>APP_VERSION</code>.</td></tr>
+<tr><td><code>sw.js</code></td><td>Service worker : cache hors connexion. Constante <code>VERSION</code> (nom du cache).</td></tr>
+<tr><td><code>manifest.webmanifest</code></td><td>Nom, couleurs, icônes, mode « standalone » pour l’installation.</td></tr>
+<tr><td><code>icon-192.png</code>, <code>icon-512.png</code>, <code>icon-maskable-512.png</code>, <code>apple-touch-icon.png</code>, <code>icon.svg</code></td><td>Icônes (logo étagère).</td></tr>
+<tr><td><code>CHANGELOG.md</code></td><td>Historique des versions (en anglais, format Keep a Changelog).</td></tr>
+<tr><td><code>specification.html</code></td><td>Ce document.</td></tr>
+</tbody>
+</table></div>
+<h3>Service worker</h3>
+<div class="tw"><table>
+<thead><tr><th>Cache</th><th>Contenu</th><th>Stratégie</th></tr></thead>
+<tbody>
+<tr><td><code>bdlib-v22</code></td><td>Fichiers de l’app</td><td>Réponse immédiate depuis le cache, mise à jour en arrière-plan (nouvelle version visible à la deuxième ouverture). Les anciens caches de l’app sont supprimés.</td></tr>
+<tr><td><code>bdlib-runtime-v1</code></td><td>cdn.jsdelivr.net, tessdata.projectnaptha.com, polices Google</td><td>Cache d’abord, réseau sinon.</td></tr>
+<tr><td><code>bdlib-covers-v1</code></td><td>covers.openlibrary.org, archive.org, books.google.com, books.googleusercontent.com</td><td>Cache d’abord, réseau sinon.</td></tr>
+<tr><td>(aucun)</td><td>openlibrary.org, googleapis.com</td><td>Réseau uniquement.</td></tr>
+</tbody>
+</table></div>
+<h3>Appels aux services</h3>
+<div class="tw"><table>
+<thead><tr><th>Usage</th><th>Adresse</th></tr></thead>
+<tbody>
+<tr><td>Édition par ISBN</td><td><code>https://openlibrary.org/isbn/{isbn}.json</code></td></tr>
+<tr><td>Auteur, œuvre</td><td><code>https://openlibrary.org/authors/{id}.json</code>, <code>/works/{id}.json</code></td></tr>
+<tr><td>Image de couverture</td><td><code>https://covers.openlibrary.org/b/id/{id}-M.jpg</code></td></tr>
+<tr><td>Recherche d’un ouvrage par titre</td><td><code>https://openlibrary.org/search.json?title={série titre}&amp;fields=title,subtitle,cover_i,author_name,publisher&amp;limit=20</code></td></tr>
+<tr><td>Éditions d’une série</td><td><code>https://openlibrary.org/search.json?q=title:"{série}" language:fre&amp;fields=title,subtitle&amp;limit=200</code></td></tr>
+<tr><td>Volume par ISBN</td><td><code>https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}[&amp;key=…]</code></td></tr>
+<tr><td>Volume par titre</td><td><code>…/volumes?q=intitle:"{série}" {titre} {tome}&amp;langRestrict=fr&amp;printType=books&amp;maxResults=20[&amp;key=…]</code></td></tr>
+<tr><td>Volumes d’une série</td><td><code>…/volumes?q=intitle:"{série}"&amp;langRestrict=fr&amp;printType=books&amp;maxResults=40[&amp;key=…]</code></td></tr>
+</tbody>
+</table></div>
+<p>Délai entre deux ouvrages ou séries pendant la mise à jour : 1,1 s. Délai maximal d’une requête : 8 s.</p>
+
+<h2 id="format">10. Format du fichier de bibliothèque</h2>
+<p>Fichier JSON en UTF-8, valeurs toujours explicites. Le bloc <code>description</code> documente les champs dans le fichier lui-même (en anglais) ; l’app le réécrit à chaque enregistrement. À l’ouverture d’un fichier ancien, l’app ajoute les champs manquants avec leur valeur explicite (<code>o: true</code>, <code>totalAuto: null</code>, <code>totalLock: false</code>) et réenregistre le fichier.</p>
+<pre><code>{
+  "version": 1,
+  "description": { … },
+  "savedAt": "2026-12-28T10:00:00.000Z",
+  "series": {
+    "akira": {
+      "title": "Akira", "cat": "Mangas", "type": "album simple", "coll": "", "pub": "Glénat",
+      "total": 14, "totalAuto": null, "totalLock": false, "created": "2023-12-31",
+      "albums": [
+        { "i": "m…", "t": "1", "n": "", "e": "9782723413954", "d": "1990-09-01",
+          "a": "Katsuhiro Ōtomo", "p": 15.5, "x": "2024-01-27", "r": true, "o": true,
+          "c": "https://covers.openlibrary.org/b/id/123-M.jpg" }
+      ]
+    }
+  }
+}</code></pre>
+<h3>Racine</h3>
+<div class="tw"><table>
+<thead><tr><th>Champ</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>version</code></td><td>nombre</td><td>Version du format (1).</td></tr>
+<tr><td><code>description</code></td><td>objet</td><td>Documentation des champs, ignorée à la lecture.</td></tr>
+<tr><td><code>savedAt</code></td><td>texte ISO 8601 (UTC)</td><td>Date de la dernière modification ; sert à choisir la copie la plus récente.</td></tr>
+<tr><td><code>series</code></td><td>objet</td><td>Séries, indexées par identifiant (minuscules, chiffres, tirets).</td></tr>
+</tbody>
+</table></div>
+<h3>Série <code>series.{id}</code></h3>
+<div class="tw"><table>
+<thead><tr><th>Champ</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>title</code></td><td>texte</td><td>Titre de la série (ou du livre seul).</td></tr>
+<tr><td><code>cat</code></td><td>texte</td><td>Livres, BD, Mangas, Comics ou Autre.</td></tr>
+<tr><td><code>type</code></td><td>texte</td><td><code>One-shot</code> pour un livre seul ; autres valeurs issues de l’import Bubble.</td></tr>
+<tr><td><code>coll</code></td><td>texte</td><td>Collection de l’éditeur, ou vide.</td></tr>
+<tr><td><code>pub</code></td><td>texte</td><td>Éditeur, ou vide.</td></tr>
+<tr><td><code>total</code></td><td>nombre ou null</td><td>Nombre de tomes parus, ou null si inconnu.</td></tr>
+<tr><td><code>totalAuto</code></td><td>nombre ou null</td><td>Dernière valeur fixée par la mise à jour en ligne.</td></tr>
+<tr><td><code>totalLock</code></td><td>booléen</td><td>Vrai si le nombre a été baissé à la main sous <code>totalAuto</code> : la mise à jour en ligne ignore la série.</td></tr>
+<tr><td><code>created</code></td><td>texte AAAA-MM-JJ</td><td>Date de création de la série.</td></tr>
+<tr><td><code>albums</code></td><td>tableau</td><td>Ouvrages de la série.</td></tr>
+</tbody>
+</table></div>
+<h3>Ouvrage <code>albums[]</code></h3>
+<div class="tw"><table>
+<thead><tr><th>Champ</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>i</code></td><td>texte</td><td>Identifiant unique : identifiant Bubble pour les ouvrages importés, <code>m…</code> pour ceux ajoutés dans l’app.</td></tr>
+<tr><td><code>t</code></td><td>texte</td><td>Numéro de tome, ou vide.</td></tr>
+<tr><td><code>n</code></td><td>texte</td><td>Titre de l’ouvrage, ou vide.</td></tr>
+<tr><td><code>e</code></td><td>texte</td><td>ISBN-13 / EAN (13 chiffres), ou vide.</td></tr>
+<tr><td><code>d</code></td><td>texte AAAA-MM-JJ</td><td>Date de parution, ou vide.</td></tr>
+<tr><td><code>a</code></td><td>texte</td><td>Auteurs séparés par des virgules.</td></tr>
+<tr><td><code>p</code></td><td>nombre ou null</td><td>Prix en euros.</td></tr>
+<tr><td><code>x</code></td><td>texte AAAA-MM-JJ</td><td>Date d’ajout dans la bibliothèque.</td></tr>
+<tr><td><code>r</code></td><td>booléen</td><td>Lu.</td></tr>
+<tr><td><code>o</code></td><td>booléen</td><td>Détenu.</td></tr>
+<tr><td><code>c</code></td><td>texte (facultatif)</td><td>Adresse de la couverture ; <code>""</code> = cherchée sans résultat ; absent = jamais cherchée.</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="stockage">11. Stockage dans le navigateur</h2>
+<div class="tw"><table>
+<thead><tr><th>Emplacement</th><th>Clé</th><th>Contenu</th></tr></thead>
+<tbody>
+<tr><td>localStorage</td><td><code>bdlib:data:v1</code></td><td>Copie complète de la bibliothèque.</td></tr>
+<tr><td>localStorage</td><td><code>bdlib:meta:v1</code></td><td>État de sauvegarde : modifications non enregistrées, dernière écriture dans le fichier, dernier export, nom du fichier.</td></tr>
+<tr><td>localStorage</td><td><code>bdlib:view</code></td><td>Vue préférée (séries ou auteurs).</td></tr>
+<tr><td>localStorage</td><td><code>bdlib:gkey</code></td><td>Clé API Google Books de l’appareil.</td></tr>
+<tr><td>IndexedDB <code>bdlib</code>, magasin <code>kv</code></td><td><code>handle</code></td><td>Référence au fichier lié (File System Access).</td></tr>
+<tr><td>Cache Storage</td><td>voir §9</td><td>Fichiers de l’app, couvertures, bibliothèques externes.</td></tr>
+</tbody>
+</table></div>
+<p>L’app demande un stockage persistant (<code>navigator.storage.persist</code>) pour limiter l’effacement automatique par le navigateur. La copie locale est limitée par le quota de localStorage (environ 5 Mo selon les navigateurs), d’où l’enregistrement des couvertures sous forme d’adresse et non d’image.</p>
+
+<h2 id="compatibilite">12. Compatibilité navigateurs</h2>
+<div class="tw"><table>
+<thead><tr><th>Fonction</th><th>Chrome Android</th><th>Chrome / Edge ordinateur</th><th>Firefox, Safari</th></tr></thead>
+<tbody>
+<tr><td>Installation, hors connexion</td><td>Oui</td><td>Oui</td><td>Partiel selon le navigateur</td></tr>
+<tr><td>Écriture automatique dans le fichier</td><td>Oui (à vérifier avec Drive)</td><td>Oui</td><td>Non : export manuel</td></tr>
+<tr><td>Création d’un nouveau fichier</td><td>Selon la version</td><td>Oui</td><td>Non : export manuel</td></tr>
+<tr><td>Code-barres</td><td>Oui</td><td>Selon le système</td><td>Non : lecture du texte ou saisie</td></tr>
+<tr><td>Lecture du texte ISBN</td><td>Oui</td><td>Oui</td><td>Oui</td></tr>
+<tr><td>Envoi vers Drive par le menu de partage</td><td>Oui</td><td>Non : téléchargement</td><td>Selon le navigateur</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="deploiement">13. Déploiement et versions</h2>
+<ol>
+<li>À chaque modification : incrémenter <code>APP_VERSION</code> dans <code>index.html</code>, le nom du cache <code>VERSION</code> dans <code>sw.js</code>, ajouter une entrée dans <code>CHANGELOG.md</code> et mettre à jour ce document.</li>
+<li>Publier tous les fichiers à la racine du dépôt GitHub (« Add file », « Upload files », puis « Commit changes »). GitHub Pages republie le site en une à deux minutes.</li>
+<li>L’app installée récupère la nouvelle version en arrière-plan ; elle s’affiche à la deuxième ouverture. Le numéro de version est visible en bas de l’accueil.</li>
+<li>Le nom et l’icône de l’app installée sur Android ne changent qu’après réinstallation.</li>
+</ol>
+<p>Versions : <em>majeur.mineur.correctif</em>. Nouvelle fonction : mineur ; correction ou ajustement : correctif.</p>
+
+<h2 id="securite">14. Sécurité et confidentialité</h2>
+<ul>
+<li>Les données restent dans le fichier de l’utilisateur et dans son navigateur. Aucune donnée n’est envoyée ailleurs, sauf les ISBN et titres de séries transmis à Open Library et Google Books pour les recherches.</li>
+<li>Le dépôt GitHub est public : il ne doit contenir ni fichier de bibliothèque, ni clé API, ni identifiant OAuth.</li>
+<li>La clé API Google Books est stockée par appareil, jamais dans le fichier de bibliothèque ni dans le code publié. Elle doit être restreinte au site et à l’API Books.</li>
+<li>Toutes les données affichées sont insérées comme texte (pas de HTML interprété).</li>
+</ul>
+
+<h2 id="limites">15. Limites connues</h2>
+<ul>
+<li>Pas de synchronisation automatique entre appareils ni de fusion en cas de conflit.</li>
+<li>Couverture inégale des BD et mangas français par Open Library et Google Books : infos et couvertures parfois absentes ou incomplètes.</li>
+<li>Nombre de tomes en ligne déduit des titres d’éditions : peut être faux ; d’où la liste des modifications et le verrou.</li>
+<li>Tri des auteurs sur le dernier mot du nom (imparfait pour les noms composés et certains noms japonais) ; auteurs reconnus seulement s’ils sont écrits à l’identique.</li>
+<li>Quota quotidien de Google Books, même avec une clé.</li>
+<li>Recherche par titre : la couverture retenue peut être celle d’une autre édition du même tome (autre éditeur ou réimpression).</li>
+</ul>
+
+<h2 id="cle-api-google-books">Annexe : clé API Google Books</h2>
+<p class="lead">Sans clé, Google Books partage un quota commun à tous les utilisateurs et refuse souvent les recherches (code 429). Avec votre propre clé, les recherches utilisent le quota de votre projet Google. Comptez 10 minutes. Les libellés de la console Google Cloud peuvent varier légèrement selon les mises à jour.</p>
+<div class="box warn">
+<p><strong>Ne confondez pas clé API et identifiant OAuth.</strong> L’app a besoin d’une <strong>clé API</strong>, qui commence par <code>AIza</code>. Un « ID client OAuth » (se termine par <code>apps.googleusercontent.com</code>) et son « code secret client » (commence par <code>GOCSPX-</code>) ne servent pas ici. Le code secret ne doit jamais être publié ni collé dans l’app.</p>
+</div>
+<h3>1. Créer le projet</h3>
+<ol>
+<li>Ouvrez <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> et connectez-vous avec votre compte Google.</li>
+<li>Acceptez les conditions d’utilisation si c’est votre première visite.</li>
+<li>En haut de la page, cliquez sur le sélecteur de projet, puis sur « Nouveau projet ».</li>
+<li>Donnez-lui un nom, par exemple <span class="v">mes-livres</span>, laissez « Aucune organisation », puis cliquez sur « Créer ».</li>
+<li>Vérifiez que ce projet est bien sélectionné dans le sélecteur en haut de la page avant de continuer.</li>
+</ol>
+<p>Pas besoin d’activer la facturation : l’API Books fonctionne sans compte de facturation. Si la console vous propose un essai gratuit avec carte bancaire, vous pouvez l’ignorer.</p>
+
+<h3>2. Activer l’API Books</h3>
+<ol>
+<li>Menu ☰, puis « API et services », puis « Bibliothèque ».</li>
+<li>Recherchez <span class="v">Books API</span> et ouvrez-la.</li>
+<li>Cliquez sur « Activer ».</li>
+</ol>
+
+<h3>3. Créer la clé API</h3>
+<ol>
+<li>Menu ☰, puis « API et services », puis « Identifiants ».</li>
+<li>Cliquez sur « Créer des identifiants », puis sur « Clé API ».</li>
+<li>La clé s’affiche (elle commence par <code>AIza</code>). Ne la publiez nulle part : passez tout de suite aux restrictions.</li>
+</ol>
+
+<h3>4. Restreindre la clé</h3>
+<p>Les restrictions empêchent qu’une clé récupérée par quelqu’un d’autre serve à autre chose que Google Books depuis votre site.</p>
+<ol>
+<li>Dans « Identifiants », cliquez sur le nom de la clé (ou « Modifier la clé »).</li>
+<li>Sous « Restrictions relatives aux applications », choisissez « Sites Web » (référents HTTP).</li>
+<li>Ajoutez l’adresse de votre site avec <code>/*</code> à la fin, par exemple <code>https://cdumont69.github.io/*</code>. Elle doit correspondre exactement à l’adresse où l’app est publiée.</li>
+<li>Sous « Restrictions relatives aux API », choisissez « Restreindre la clé », puis cochez uniquement « Books API ».</li>
+<li>Cliquez sur « Enregistrer ». La prise en compte peut prendre quelques minutes.</li>
+</ol>
+
+<h3>5. Ajouter la clé dans Mes Livres</h3>
+<ol>
+<li>Ouvrez l’app et descendez en bas de l’accueil.</li>
+<li>Touchez « Ajouter une clé », collez la clé, puis « Enregistrer ».</li>
+<li>Faites un essai : ajoutez un livre par son ISBN, ou lancez « Mettre à jour depuis Internet ».</li>
+<li>Recommencez sur chaque appareil (téléphone, ordinateur) : la clé reste dans l’appareil et n’est jamais écrite dans votre fichier de bibliothèque ni dans le code publié sur GitHub.</li>
+</ol>
+
+<h3>Quota</h3>
+<p>Votre projet dispose d’un quota quotidien de requêtes (souvent 1 000 par jour par défaut). Il est consultable dans « API et services », puis « Books API », onglet « Quotas et limites système », où vous pouvez aussi demander une augmentation. Un passage complet de « Mettre à jour depuis Internet » en consomme au plus quelques centaines, puisque l’app interroge Open Library en premier.</p>
+
+<h3>En cas de problème</h3>
+<div class="tw"><table>
+<thead><tr><th>Message dans l’app</th><th>Cause probable</th><th>Solution</th></tr></thead>
+<tbody>
+<tr><td>Code 403, « clé API refusée »</td><td>L’adresse du site ne correspond pas à la restriction, ou l’API Books n’est pas cochée ou pas activée.</td><td>Vérifiez l’adresse saisie à l’étape 4 (avec <code>/*</code>) et l’étape 2. Attendez quelques minutes après une modification.</td></tr>
+<tr><td>Code 400, « clé API non valide »</td><td>Clé mal copiée ou supprimée.</td><td>Recopiez-la depuis « Identifiants », ou créez-en une nouvelle.</td></tr>
+<tr><td>Code 429, « quota de votre projet atteint »</td><td>Quota quotidien épuisé.</td><td>Réessayez le lendemain, ou demandez une augmentation du quota.</td></tr>
+</tbody>
+</table></div>
+
+<h3>Changer ou supprimer la clé</h3>
+<p>Si la clé a été exposée, supprimez-la dans « Identifiants » et créez-en une nouvelle (étapes 3 et 4), puis remplacez-la dans l’app avec « Modifier ». Pour revenir au fonctionnement sans clé, utilisez « Modifier », puis « Supprimer ».</p>
+
+</main>
+</body>
+</html>
