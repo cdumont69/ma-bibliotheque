@@ -1,6 +1,6 @@
 /* Service worker : rend l’application utilisable hors connexion. */
-const VERSION = "bdlib-v22";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./icon.svg", "./specification.html"];
+const VERSION = "bdlib-v25";
+const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./icon.svg", "./specification.html", "./CHANGELOG.md"];
 const RUNTIME = "bdlib-runtime-v1";
 const COVERS = "bdlib-covers-v1";
 const COVER_HOSTS = ["covers.openlibrary.org", "archive.org", "books.google.com", "books.googleusercontent.com"];

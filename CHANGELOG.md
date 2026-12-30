@@ -4,6 +4,22 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.14.0] — 2026-12-28 — cache `bdlib-v25`
+### Added
+- "Outils et réglages" page (`#outils`), opened from an "Outils" button on the home screen or the link at the bottom. It gathers: library (linked file and status, open another library, create a new one, export a copy, load a copy), online update (start, progress, stop, last result, changed series, retry covers not found), Google Books API key, and documentation (specification, changelog, version).
+- `CHANGELOG.md` cached for offline reading.
+### Changed
+- The bottom of the home screen now only shows the link to the tools page, an indicator when an online update is running, and the version.
+
+## [1.13.2] — 2026-12-28 — cache `bdlib-v24`
+### Fixed
+- Online update of the number of volumes could set a total lower than the volumes already in the series (e.g. Sky Doll: 1 found online while volumes 1 to 3 are recorded, with no total set). The new total is now the maximum of the current total, the number found online and the highest volume number recorded. Series already set too low are corrected on the next update.
+
+## [1.13.1] — 2026-12-28 — cache `bdlib-v23`
+### Changed
+- Search by title now runs one search per author of the item (one at a time, up to 4, duplicate last names skipped) with the author's last name added to the query (Open Library `author=`, Google Books `inauthor:`), then a last search without author. It stops at the first result with a cover.
+- Open Library title search returns up to 50 results instead of 20.
+
 ## [1.13.0] — 2026-12-28 — cache `bdlib-v22`
 ### Added
 - Search by series, title, volume number and authors when the ISBN gives nothing (the ISBN known by a source can differ from the one printed on the book) or when there is no ISBN: Open Library `search.json`, then Google Books. A result is kept only if its title contains the series or the item title, has the right volume number, is not a box set or complete edition, and shares at least one author's last name.

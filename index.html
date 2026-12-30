@@ -78,6 +78,10 @@ form.panel p.legend{display:flex;gap:10px;align-items:center}
 form.panel p.legend .cover{width:40px;flex:none}
 .changes{width:100%;font-size:.9rem;color:var(--muted)}
 .changes ul{margin:6px 0 0;padding-left:18px;columns:2 220px}
+.tools-title{font-family:var(--display);font-weight:900;font-stretch:65%;font-size:clamp(2rem,7vw,3rem);padding-bottom:14px;border-bottom:3px solid var(--ink)}
+.tsec h2{padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.tools-actions{display:flex;gap:8px;flex-wrap:wrap}
+a.btn{text-decoration:none;display:inline-block}
 .coverjob{display:flex;gap:10px;align-items:center;flex-wrap:wrap;width:100%;font-size:.9rem;color:var(--muted)}
 .empty{padding:40px 0;max-width:46ch}
 .empty h2{font-size:1.8rem;font-weight:850;margin-bottom:8px}
@@ -389,7 +393,7 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.13.0"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.14.0"; // tenir à jour avec CHANGELOG.md
 /* ---------- Couvertures (Open Library, puis Google Books) ---------- */
 const COVER_DELAY = 1100; // Open Library : environ 1 requête par seconde
 async function getJson(url){
@@ -446,14 +450,14 @@ function textMatch(full, authors, q){
   if (mine.length && authors && authors.length && !authors.some(x => mine.some(ln => norm(x).includes(ln)))) return false;
   return true;
 }
-/* q = {series, title, tome, author}. Résultat : {info} trouvé, {info:null} rien trouvé, {info:null, why} service indisponible */
-async function lookupByText(q){
-  if (!navigator.onLine) return {info:null, why:"offline"};
-  const main = q.series || q.title; if (!main) return {info:null};
+/* Une recherche (Open Library puis Google Books), avec ou sans auteur. Résultat : {info, partial, errO, errG} */
+async function textAttempt(q, author){
+  const main = q.series || q.title;
   let firstMatch = null, errO = null, errG = null;
-  // Open Library : recherche par titre (+ auteur), donne l’identifiant de couverture
-  const params = `title=${encodeURIComponent(q.title && q.series ? q.series + " " + q.title : main)}`;
-  const o = await getJson(`https://openlibrary.org/search.json?${params}&fields=title,subtitle,cover_i,author_name,publisher&limit=20`);
+  const ln = author ? lastName(author) : "";
+  // Open Library : titre (+ nom de l’auteur), 50 résultats, avec identifiant de couverture
+  const params = `title=${encodeURIComponent(q.title && q.series ? q.series + " " + q.title : main)}` + (ln ? `&author=${encodeURIComponent(ln)}` : "");
+  const o = await getJson(`https://openlibrary.org/search.json?${params}&fields=title,subtitle,cover_i,author_name,publisher&limit=50`);
   if (!o.ok) errO = o.status;
   for (const d of ((o.ok && o.json && o.json.docs) || [])){
     const full = [d.title, d.subtitle].filter(Boolean).join(" ");
@@ -462,12 +466,13 @@ async function lookupByText(q){
     if (info.cover) return {info};
     if (!firstMatch) firstMatch = info;
   }
-  // Google Books : série, titre, numéro et auteur
+  // Google Books : série, titre, numéro (+ nom de l’auteur)
   if (!googleBlocked){
     const parts = [];
     if (q.series) parts.push(`intitle:"${q.series}"`);
     if (q.title && q.title !== q.series) parts.push(q.series ? q.title : `intitle:"${q.title}"`);
     if (q.tome) parts.push(String(q.tome));
+    if (ln) parts.push(`inauthor:"${ln}"`);
     const g = await getJson(gUrl(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(parts.join(" "))}&langRestrict=fr&printType=books&maxResults=20`));
     if (g.status === 429 || g.status === 403 || (googleKey && g.status === 400)) googleBlocked = g.status;
     if (!g.ok) errG = g.status;
@@ -480,8 +485,26 @@ async function lookupByText(q){
       if (!firstMatch) firstMatch = info;
     }
   } else errG = googleBlocked;
+  return { partial:firstMatch, errO, errG };
+}
+/* q = {series, title, tome, authors}. Une recherche par auteur (un à un, 4 au plus), puis une sans auteur.
+   Résultat : {info} trouvé, {info:null} rien trouvé, {info:null, why} service indisponible */
+async function lookupByText(q){
+  if (!navigator.onLine) return {info:null, why:"offline"};
+  if (!(q.series || q.title)) return {info:null};
+  const seen = new Set();
+  const authors = (q.authors||[]).filter(x => { const k = norm(lastName(x)); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0,4);
+  const attempts = [...authors, ""];
+  let firstMatch = null, allFailed = true, lastErr = null;
+  for (let i = 0; i < attempts.length; i++){
+    if (i) await new Promise(r => setTimeout(r, 400));
+    const r = await textAttempt(q, attempts[i]);
+    if (r.info) return {info:r.info};
+    if (r.partial && !firstMatch) firstMatch = r.partial;
+    if (r.errO === null || r.errG === null) allFailed = false; else lastErr = r;
+  }
   if (firstMatch) return {info:firstMatch};
-  if (errO !== null && errG !== null) return {info:null, why: errO === 0 && errG === 0 ? "network" : `Google Books (${errG ? "code "+errG : "pas de réponse"})`};
+  if (allFailed && lastErr) return {info:null, why: lastErr.errO === 0 && lastErr.errG === 0 ? "network" : `Google Books (${lastErr.errG ? "code "+lastErr.errG : "pas de réponse"})`};
   return {info:null};
 }
 const seriesOf = a => Object.values(S()).find(s => (s.albums||[]).includes(a));
@@ -566,7 +589,10 @@ async function runCoverJob(){
       if (n === null){ coverJob.sfail++; if (++netErrors >= 5){ interrupted = "interrompue : aucun service ne répond"; break; } }
       else {
         netErrors = 0;
-        if (n > (s.total||0)){ coverJob.changes.push(`${s.title} : ${s.total||"?"} → ${n}`); s.total = n; s.totalAuto = n; pending++; }
+        // Nouveau total = max(valeur actuelle, numéro trouvé en ligne, plus grand numéro de tome enregistré)
+        const highest = Math.max(0, ...(s.albums||[]).map(a=>tomeNum(a.t)).filter(Number.isFinite));
+        const target = n > 0 ? Math.max(n, highest) : 0;
+        if (target > (s.total||0)){ coverJob.changes.push(`${s.title} : ${s.total||"?"} → ${target}`); s.total = target; s.totalAuto = target; pending++; }
       }
       coverJob.sdone++;
       if (pending >= 5){ pending = 0; commit(); } else fillFoot();
@@ -619,41 +645,78 @@ function keyBox(){
 }
 /* Bas de page : changer de bibliothèque, avec confirmation si des modifications ne sont pas dans un fichier */
 let footConfirm = null;
+/* Bas de l’accueil : accès à la page Outils, état d’une mise à jour en cours, version */
+let toolsEl = null;
 function fillFoot(){
-  const f = home.foot; f.replaceChildren();
+  if (home){
+    home.foot.replaceChildren(...[
+      el("a",{class:"btn small ghost",href:"#outils"},"Outils et réglages"),
+      coverJob.running ? el("span",{class:"legend",style:"margin:0"}, "Mise à jour depuis Internet en cours. ", el("a",{href:"#outils"},"Voir")) : null,
+      el("span",{class:"legend",style:"margin:0;margin-left:auto",text:"Version "+APP_VERSION})].filter(Boolean));
+  }
+  if (toolsEl && toolsEl.isConnected) fillTools();
+}
+/* Page Outils : bibliothèque, mise à jour depuis Internet, clé Google Books, documentation */
+function fillTools(){
+  const t = toolsEl; t.replaceChildren();
+  const sec = (title, ...kids) => el("section",{class:"section tsec"}, el("h2",{text:title}), ...kids);
+  const guard = action => () => { if (safelySaved()) action(); else { footConfirm = action; fillTools(); } };
+  // Bibliothèque
+  const fname = (fileHandle && fileHandle.name) || meta.fileName;
+  const libKids = [
+    el("p",{class:"legend",style:"margin:0 0 10px",text: fname ? `Fichier : ${fname}. ${fileHandle && filePerm === "granted" ? "Enregistrement automatique actif." : "Voir l’état de sauvegarde en haut de l’écran."}` : "Aucun fichier lié : les données sont seulement dans cet appareil."})];
   if (footConfirm){
     const action = footConfirm;
-    f.append(el("div",{class:"confirm"},
+    libKids.push(el("div",{class:"confirm"},
       el("span",{text:"Des modifications ne sont enregistrées dans aucun fichier et seront perdues. Continuer ?"}),
-      el("button",{class:"btn small danger",type:"button",onclick:()=>{ footConfirm = null; fillFoot(); action(); }},"Continuer"),
-      el("button",{class:"btn small ghost",type:"button",onclick:()=>{ footConfirm = null; fillFoot(); }},"Annuler")));
-    return;
+      el("button",{class:"btn small danger",type:"button",onclick:()=>{ footConfirm = null; fillTools(); action(); }},"Continuer"),
+      el("button",{class:"btn small ghost",type:"button",onclick:()=>{ footConfirm = null; fillTools(); }},"Annuler")));
+  } else {
+    libKids.push(el("div",{class:"tools-actions"},
+      el("button",{class:"btn small",type:"button",onclick:guard(openLibrary)},"Ouvrir une autre bibliothèque"),
+      el("button",{class:"btn small ghost",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"),
+      el("button",{class:"btn small ghost",type:"button",onclick:exportJson},"Exporter une copie"),
+      el("button",{class:"btn small ghost",type:"button",onclick:guard(()=>{ const i = document.getElementById("jsonfile"); i.value = ""; i.click(); })},"Charger une copie")));
   }
-  const guard = action => () => { if (safelySaved()) action(); else { footConfirm = action; fillFoot(); } };
-  const missing = Object.values(S()).reduce((t,s)=>t+(s.albums||[]).filter(needsCover).length, 0);
+  t.append(sec("Bibliothèque", ...libKids));
+  // Mise à jour depuis Internet
+  const missing = Object.values(S()).reduce((n,s)=>n+(s.albums||[]).filter(needsCover).length, 0);
   const nSeries = Object.values(S()).filter(eligibleSeries).length;
-  const notFound = Object.values(S()).reduce((t,s)=>t+(s.albums||[]).filter(a=>a.c==="").length, 0);
-  if (coverJob.running) f.append(el("div",{class:"coverjob"},
+  const notFound = Object.values(S()).reduce((n,s)=>n+(s.albums||[]).filter(a=>a.c==="").length, 0);
+  const net = [el("p",{class:"legend",style:"margin:0 0 10px",text:"Cherche les couvertures manquantes, puis vérifie le nombre de tomes parus de chaque série. Laissez l’app ouverte pendant la mise à jour."})];
+  if (coverJob.running) net.push(el("div",{class:"coverjob"},
     coverJob.phase === "covers" ? `Couvertures : ${coverJob.done} / ${coverJob.total}, ${coverJob.found} trouvée${coverJob.found>1?"s":""}${coverJob.skipped ? `, ${coverJob.skipped} à réessayer` : ""}.`
       : `Nombre de tomes : ${coverJob.sdone} / ${coverJob.stotal} séries, ${coverJob.changes.length} mise${coverJob.changes.length>1?"s":""} à jour.`,
     el("button",{class:"btn small ghost",type:"button",onclick:()=>{ coverJob.stop = true; }},"Arrêter")));
-  else if (coverJob.summary){
-    f.append(el("div",{class:"coverjob"}, coverJob.summary));
-    if (coverJob.changes.length) f.append(el("details",{class:"changes"}, el("summary",{text: coverJob.changes.length>1 ? `Voir les ${coverJob.changes.length} séries modifiées` : "Voir la série modifiée"}),
-      el("ul",null, coverJob.changes.map(c=>el("li",{text:c})))));
+  else {
+    if (coverJob.summary){
+      net.push(el("div",{class:"coverjob"}, coverJob.summary));
+      if (coverJob.changes.length) net.push(el("details",{class:"changes"}, el("summary",{text: coverJob.changes.length>1 ? `Voir les ${coverJob.changes.length} séries modifiées` : "Voir la série modifiée"}),
+        el("ul",null, coverJob.changes.map(c=>el("li",{text:c})))));
+    }
+    if (missing || nSeries) net.push(el("div",{class:"coverjob"}, el("button",{class:"btn small",type:"button",onclick:runCoverJob},"Mettre à jour depuis Internet"),
+      `${missing ? `${missing} couverture${missing>1?"s":""} à chercher, ` : ""}${nSeries} série${nSeries>1?"s":""} à vérifier (environ ${Math.max(1, Math.ceil((missing*COVER_DELAY + nSeries*(COVER_DELAY+1500))/60000))} min).`));
+    if (notFound) net.push(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:()=>{
+        Object.values(S()).forEach(s => (s.albums||[]).forEach(a => { if (a.c === "") delete a.c; }));
+        commit(); runCoverJob();
+      }},"Réessayer les couvertures introuvables"),
+      `${notFound} ouvrage${notFound>1?"s":""} sans couverture, à rechercher aussi par titre, série, tome et auteur.`));
   }
-  if (!coverJob.running && (missing || nSeries)) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:runCoverJob},"Mettre à jour depuis Internet"),
-    `${missing ? `${missing} couverture${missing>1?"s":""} à chercher, ` : ""}${nSeries} série${nSeries>1?"s":""} à vérifier (environ ${Math.max(1, Math.ceil((missing*COVER_DELAY + nSeries*(COVER_DELAY+1500))/60000))} min, à laisser ouvert).`));
-  if (!coverJob.running && notFound) f.append(el("div",{class:"coverjob"}, el("button",{class:"btn small ghost",type:"button",onclick:()=>{
-      Object.values(S()).forEach(s => (s.albums||[]).forEach(a => { if (a.c === "") delete a.c; }));
-      commit(); runCoverJob();
-    }},"Réessayer les couvertures introuvables"),
-    `${notFound} ouvrage${notFound>1?"s":""} sans couverture, à rechercher aussi par titre, série, tome et auteur.`));
-  f.append(keyBox());
-  f.append(el("button",{class:"linkbtn",type:"button",onclick:guard(openLibrary)},"Ouvrir une autre bibliothèque"),
-           el("button",{class:"linkbtn",type:"button",onclick:guard(newLibrary)},"Créer une nouvelle bibliothèque"),
-           el("a",{class:"linkbtn",href:"specification.html",style:"margin-left:auto"},"Spécification"),
-           el("span",{class:"legend",style:"margin:0",text:"Version "+APP_VERSION}));
+  t.append(sec("Mise à jour depuis Internet", ...net));
+  // Google Books
+  t.append(sec("Google Books", el("p",{class:"legend",style:"margin:0 0 10px",text:"Une clé API personnelle évite les refus de Google Books (code 429). Elle reste dans cet appareil."}), keyBox()));
+  // Documentation
+  t.append(sec("À propos",
+    el("div",{class:"tools-actions"},
+      el("a",{class:"btn small ghost",href:"specification.html"},"Spécification"),
+      el("a",{class:"btn small ghost",href:"CHANGELOG.md"},"Historique des versions (anglais)")),
+    el("p",{class:"legend",text:`Mes Livres, version ${APP_VERSION}.`})));
+}
+function renderTools(){
+  lastView = "tools"; document.title = "Outils | Mes Livres";
+  toolsEl = el("div");
+  app.replaceChildren(el("a",{class:"back",href:"#"},"‹ Retour à la bibliothèque"), el("h1",{class:"tools-title",text:"Outils et réglages"}), toolsEl);
+  fillTools();
 }
 function renderWelcome(){
   lastView = "welcome"; document.title = "Mes Livres";
@@ -764,7 +827,7 @@ function currentId(){ const m = location.hash.match(/^#serie-([a-z0-9-]+)$/); re
 function currentAuthor(){ const m = location.hash.match(/^#auteur-([a-z0-9-]+)$/); return m ? m[1] : null; }
 let lastView = null;
 window.addEventListener("hashchange", () => { lastView = null; render(); window.scrollTo(0,0); });
-function render(){ if (!started()) { renderWelcome(); renderSaveBar(); return; } const id = currentId(), au = currentAuthor(); if (id) renderDetail(id); else if (au) renderAuthor(au); else renderHome(); }
+function render(){ if (!started()) { renderWelcome(); renderSaveBar(); return; } if (location.hash === "#outils"){ if (lastView !== "tools") renderTools(); else fillTools(); return; } const id = currentId(), au = currentAuthor(); if (id) renderDetail(id); else if (au) renderAuthor(au); else renderHome(); }
 
 let home = null;
 function buildHome(){
@@ -777,7 +840,8 @@ function buildHome(){
   const views = el("div",{class:"seg",role:"group","aria-label":"Affichage"},
     [["series","Par série"],["authors","Par auteur"]].map(([v,l]) => el("button",{type:"button","data-v":v,onclick:()=>{ ui.view=v; try{localStorage.setItem("bdlib:view",v);}catch(e){} fillHome(); }},l)));
   const addBtn = el("div",{class:"acts"}, el("button",{class:"btn",type:"button",onclick:scanFromHome},"Scanner un ISBN"),
-    el("button",{class:"btn ghost",type:"button",onclick:()=>showAddForm(null)},"Ajouter à la main"));
+    el("button",{class:"btn ghost",type:"button",onclick:()=>showAddForm(null)},"Ajouter à la main"),
+    el("a",{class:"btn ghost",href:"#outils",title:"Outils et réglages","aria-label":"Outils et réglages"},"Outils"));
   const scanBox = el("div",{class:"hidden",style:"margin-top:20px"});
   const tally = el("div",{class:"tally"});
   const list = el("ul",{class:"list"});

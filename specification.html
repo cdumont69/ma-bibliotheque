@@ -41,7 +41,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="./">‹ Retour à Mes Livres</a>
 <h1>Mes Livres : spécification fonctionnelle et technique</h1>
-<p class="meta">Version de l’application décrite : <strong>1.13.0</strong> (cache <code>bdlib-v22</code>). Ce document est mis à jour avec chaque version ; l’historique détaillé est dans <code>CHANGELOG.md</code>.</p>
+<p class="meta">Version de l’application décrite : <strong>1.14.0</strong> (cache <code>bdlib-v25</code>). Ce document est mis à jour avec chaque version ; l’historique détaillé est dans <code>CHANGELOG.md</code>.</p>
 
 <nav class="toc" aria-label="Sommaire"><strong>Sommaire</strong>
 <ol>
@@ -109,14 +109,22 @@ nav.toc li{break-inside:avoid}
 <ul>
 <li><strong>Barre de sauvegarde</strong> en haut : état de l’enregistrement (voir <a href="#sauvegarde">§7</a>).</li>
 <li><strong>Compteurs :</strong> ouvrages, séries, ouvrages par catégorie, lus, à lire.</li>
-<li><strong>Actions :</strong> « Scanner un ISBN », « Ajouter à la main ».</li>
+<li><strong>Actions :</strong> « Scanner un ISBN », « Ajouter à la main », « Outils » (page Outils et réglages).</li>
 <li><strong>Vues :</strong> « Par série » ou « Par auteur » (choix mémorisé sur l’appareil).</li>
 <li><strong>Recherche :</strong> vue par série : titre de série, éditeur, auteurs, titres d’ouvrages, ISBN. Vue par auteur : nom, titres de séries et d’ouvrages. Accents et majuscules ignorés.</li>
 <li><strong>Filtres (boutons) :</strong> Tout, Livres, BD, Mangas, Comics, À lire, Lu. Une catégorie se combine avec À lire ou Lu ; À lire et Lu s’excluent ; Tout remet tous les filtres à zéro.</li>
 <li><strong>Tris, vue par série :</strong> A à Z, Z à A, Plus de tomes, Moins complètes d’abord, Ajoutées récemment (date d’ajout du dernier ouvrage).</li>
 <li><strong>Tris, vue par auteur :</strong> nom de A à Z, de Z à A (sur le dernier mot du nom), Plus d’ouvrages.</li>
 <li><strong>Ligne de série :</strong> couverture (celle du premier tome qui en a une, sinon une tuile colorée avec initiales), titre, catégorie, éditeur (ou auteurs pour un livre), compte « X / Y ». Avec le filtre Lu ou À lire, le compte devient « N lus sur X » ou « N à lire sur X ».</li>
-<li><strong>Bas de page :</strong> mise à jour depuis Internet, clé API Google Books, ouvrir une autre bibliothèque, créer une nouvelle bibliothèque, numéro de version.</li>
+<li><strong>Bas de page :</strong> lien « Outils et réglages », indication d’une mise à jour depuis Internet en cours, numéro de version.</li>
+</ul>
+<h3>Page Outils et réglages</h3>
+<p>Accessible par le bouton « Outils » de l’accueil ou le lien du bas de page (<code>#outils</code>).</p>
+<ul>
+<li><strong>Bibliothèque :</strong> fichier lié et état de l’enregistrement ; « Ouvrir une autre bibliothèque », « Créer une nouvelle bibliothèque », « Exporter une copie », « Charger une copie ». Confirmation si des modifications non enregistrées dans un fichier seraient perdues.</li>
+<li><strong>Mise à jour depuis Internet :</strong> lancement, progression et bouton Arrêter, résultat de la dernière mise à jour et liste des séries modifiées, « Réessayer les couvertures introuvables » (voir <a href="#internet">§6</a>).</li>
+<li><strong>Google Books :</strong> ajout, modification ou suppression de la clé API de l’appareil, lien vers la procédure.</li>
+<li><strong>À propos :</strong> spécification, historique des versions, numéro de version.</li>
 </ul>
 <h3>Page d’une série</h3>
 <ul>
@@ -165,16 +173,16 @@ nav.toc li{break-inside:avoid}
 <h3 id="recherche-texte">Recherche par titre, série, tome et auteur</h3>
 <p>Utilisée quand la recherche par ISBN ne trouve rien, ou pour un ouvrage sans ISBN.</p>
 <ol>
-<li><strong>Open Library</strong> : <code>search.json?title={série et titre}</code>, 20 résultats, avec identifiant de couverture.</li>
-<li><strong>Google Books</strong> : <code>intitle:"{série}" {titre} {numéro}</code>, en français, 20 résultats.</li>
-<li>Un résultat n’est retenu que s’il correspond : son titre contient la série ou le titre de l’ouvrage (4 caractères au moins) ; si seule la série correspond, le bon numéro de tome doit figurer après son nom et l’édition ne doit pas être un coffret, une intégrale, etc. ; si les deux côtés ont des auteurs, au moins un nom de famille doit être commun (l’ordre et les traducteurs varient selon les sources, donc les auteurs ne servent qu’à valider, pas à chercher).</li>
+<li>Une recherche par auteur de l’ouvrage, un à un (4 au plus, doublons de nom de famille ignorés), puis une dernière sans auteur. Arrêt dès qu’un résultat avec couverture est trouvé.</li>
+<li>Pour chaque recherche : <strong>Open Library</strong> <code>search.json?title={série et titre}&amp;author={nom de famille}</code>, 50 résultats, avec identifiant de couverture ; puis <strong>Google Books</strong> <code>intitle:"{série}" {titre} {numéro} inauthor:"{nom de famille}"</code>, en français, 20 résultats.</li>
+<li>Un résultat n’est retenu que s’il correspond : son titre contient la série ou le titre de l’ouvrage (4 caractères au moins) ; si seule la série correspond, le bon numéro de tome doit figurer après son nom et l’édition ne doit pas être un coffret, une intégrale, etc. ; si les deux côtés ont des auteurs, au moins un nom de famille doit être commun. Retirer les traducteurs de la liste des auteurs évite des recherches inutiles.</li>
 <li>Un résultat avec couverture est préféré ; sinon le premier résultat correspondant fournit les autres infos.</li>
 </ol>
 <h3>Mettre à jour depuis Internet</h3>
-<p>Bouton en bas de l’accueil, à laisser tourner app ouverte, avec progression et bouton Arrêter. Deux étapes :</p>
+<p>Bouton de la page Outils et réglages, à laisser tourner app ouverte, avec progression et bouton Arrêter. Deux étapes :</p>
 <ol>
-<li><strong>Couvertures</strong> des ouvrages jamais cherchés : par ISBN (Open Library, adresse de l’image par son identifiant, puis Google Books), puis par titre, série, tome et auteur si l’ISBN ne donne rien ou est absent. Environ 1 à 3 secondes par ouvrage ; enregistrement tous les 10 ouvrages.</li>
-<li id="tomes-en-ligne"><strong>Nombre de tomes</strong> de chaque série (livres seuls et séries verrouillées exclus) : recherche des éditions françaises dont le titre commence par le nom de la série (Open Library <code>search.json</code>, Google Books <code>intitle:</code> avec <code>langRestrict=fr</code>), extraction du plus grand numéro de tome, puis nombre de tomes = max(valeur actuelle, numéro trouvé). Enregistrement toutes les 5 séries.</li>
+<li><strong>Couvertures</strong> des ouvrages jamais cherchés : par ISBN (Open Library, adresse de l’image par son identifiant, puis Google Books), puis par titre, série, tome et auteur si l’ISBN ne donne rien ou est absent. De 1 seconde (trouvé par ISBN) à une dizaine de secondes (plusieurs auteurs sans résultat) par ouvrage ; enregistrement tous les 10 ouvrages.</li>
+<li id="tomes-en-ligne"><strong>Nombre de tomes</strong> de chaque série (livres seuls et séries verrouillées exclus) : recherche des éditions françaises dont le titre commence par le nom de la série (Open Library <code>search.json</code>, Google Books <code>intitle:</code> avec <code>langRestrict=fr</code>), extraction du plus grand numéro de tome, puis nombre de tomes = max(valeur actuelle, numéro trouvé, plus grand numéro de tome enregistré dans la série). Si rien n’est trouvé en ligne, la série n’est pas modifiée. Enregistrement toutes les 5 séries.</li>
 </ol>
 <p><strong>Garde-fous :</strong> sont ignorés les coffrets, intégrales, hors-séries, films, artbooks, guides, romans, éditions spéciales, et tout numéro supérieur à max(2 × le plus grand numéro connu + 20, 40). La liste des séries modifiées est affichée à la fin.</p>
 <p><strong>Couvertures introuvables :</strong> le bouton « Réessayer les couvertures introuvables » remet en recherche tous les ouvrages marqués sans couverture (<code>c: ""</code>), y compris ceux cherchés avant l’ajout de la recherche par titre, puis lance la mise à jour.</p>
@@ -183,7 +191,7 @@ nav.toc li{break-inside:avoid}
 <ul>
 <li>Un ouvrage ou une série qu’un service n’a pas pu traiter est laissé pour un passage ultérieur ; la recherche continue. Elle s’interrompt après 5 échecs réseau consécutifs ou hors connexion.</li>
 <li>Après un refus de Google Books (codes 429 ou 403, ou 400 avec une clé), Google n’est plus interrogé jusqu’au prochain lancement.</li>
-<li>Le résultat de la dernière mise à jour (nombres, raisons des échecs avec service et code) reste affiché en bas de l’accueil.</li>
+<li>Le résultat de la dernière mise à jour (nombres, raisons des échecs avec service et code) reste affiché dans la page Outils et réglages.</li>
 <li>Une clé API Google Books facultative donne un quota propre au projet de l’utilisateur (voir <a href="#cle-api-google-books">annexe</a>).</li>
 </ul>
 
@@ -195,7 +203,7 @@ nav.toc li{break-inside:avoid}
 <li><strong>Barre d’état :</strong> verte quand tout est dans le fichier, jaune quand des modifications ne sont que dans l’appareil. Fermer l’onglet dans ce cas déclenche un avertissement.</li>
 <li><strong>Conflit :</strong> en reconnectant un fichier plus récent que la copie locale alors que celle-ci a des modifications non sauvegardées, l’app demande quelle version garder. Elle ne fusionne pas.</li>
 <li><strong>Plusieurs appareils :</strong> le même fichier dans Drive est ouvert sur chaque appareil. Ne pas modifier sur deux appareils en même temps.</li>
-<li><strong>Changer de bibliothèque :</strong> « Ouvrir une autre bibliothèque » ou « Créer une nouvelle bibliothèque », avec confirmation si des modifications seraient perdues.</li>
+<li><strong>Changer de bibliothèque :</strong> depuis la page Outils et réglages, « Ouvrir une autre bibliothèque » ou « Créer une nouvelle bibliothèque », avec confirmation si des modifications seraient perdues.</li>
 </ul>
 
 <h2 id="hors-connexion">8. Fonctionnement hors connexion</h2>
@@ -209,7 +217,7 @@ nav.toc li{break-inside:avoid}
 <ul>
 <li>Application statique sans framework ni étape de compilation : HTML, CSS et JavaScript dans <code>index.html</code>.</li>
 <li>Aucun serveur applicatif : seules les API publiques d’Open Library et de Google Books sont appelées depuis le navigateur.</li>
-<li>Navigation par ancre : <code>#serie-{id}</code> (page de série), <code>#auteur-{slug}</code> (fiche auteur), vide pour l’accueil.</li>
+<li>Navigation par ancre : <code>#serie-{id}</code> (page de série), <code>#auteur-{slug}</code> (fiche auteur), <code>#outils</code> (outils et réglages), vide pour l’accueil.</li>
 </ul>
 <div class="tw"><table>
 <thead><tr><th>Fichier</th><th>Rôle</th></tr></thead>
@@ -226,7 +234,7 @@ nav.toc li{break-inside:avoid}
 <div class="tw"><table>
 <thead><tr><th>Cache</th><th>Contenu</th><th>Stratégie</th></tr></thead>
 <tbody>
-<tr><td><code>bdlib-v22</code></td><td>Fichiers de l’app</td><td>Réponse immédiate depuis le cache, mise à jour en arrière-plan (nouvelle version visible à la deuxième ouverture). Les anciens caches de l’app sont supprimés.</td></tr>
+<tr><td><code>bdlib-v25</code></td><td>Fichiers de l’app</td><td>Réponse immédiate depuis le cache, mise à jour en arrière-plan (nouvelle version visible à la deuxième ouverture). Les anciens caches de l’app sont supprimés.</td></tr>
 <tr><td><code>bdlib-runtime-v1</code></td><td>cdn.jsdelivr.net, tessdata.projectnaptha.com, polices Google</td><td>Cache d’abord, réseau sinon.</td></tr>
 <tr><td><code>bdlib-covers-v1</code></td><td>covers.openlibrary.org, archive.org, books.google.com, books.googleusercontent.com</td><td>Cache d’abord, réseau sinon.</td></tr>
 <tr><td>(aucun)</td><td>openlibrary.org, googleapis.com</td><td>Réseau uniquement.</td></tr>
@@ -239,10 +247,10 @@ nav.toc li{break-inside:avoid}
 <tr><td>Édition par ISBN</td><td><code>https://openlibrary.org/isbn/{isbn}.json</code></td></tr>
 <tr><td>Auteur, œuvre</td><td><code>https://openlibrary.org/authors/{id}.json</code>, <code>/works/{id}.json</code></td></tr>
 <tr><td>Image de couverture</td><td><code>https://covers.openlibrary.org/b/id/{id}-M.jpg</code></td></tr>
-<tr><td>Recherche d’un ouvrage par titre</td><td><code>https://openlibrary.org/search.json?title={série titre}&amp;fields=title,subtitle,cover_i,author_name,publisher&amp;limit=20</code></td></tr>
+<tr><td>Recherche d’un ouvrage par titre</td><td><code>https://openlibrary.org/search.json?title={série titre}[&amp;author={nom}]&amp;fields=title,subtitle,cover_i,author_name,publisher&amp;limit=50</code></td></tr>
 <tr><td>Éditions d’une série</td><td><code>https://openlibrary.org/search.json?q=title:"{série}" language:fre&amp;fields=title,subtitle&amp;limit=200</code></td></tr>
 <tr><td>Volume par ISBN</td><td><code>https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}[&amp;key=…]</code></td></tr>
-<tr><td>Volume par titre</td><td><code>…/volumes?q=intitle:"{série}" {titre} {tome}&amp;langRestrict=fr&amp;printType=books&amp;maxResults=20[&amp;key=…]</code></td></tr>
+<tr><td>Volume par titre</td><td><code>…/volumes?q=intitle:"{série}" {titre} {tome} [inauthor:"{nom}"]&amp;langRestrict=fr&amp;printType=books&amp;maxResults=20[&amp;key=…]</code></td></tr>
 <tr><td>Volumes d’une série</td><td><code>…/volumes?q=intitle:"{série}"&amp;langRestrict=fr&amp;printType=books&amp;maxResults=40[&amp;key=…]</code></td></tr>
 </tbody>
 </table></div>
@@ -405,7 +413,7 @@ nav.toc li{break-inside:avoid}
 
 <h3>5. Ajouter la clé dans Mes Livres</h3>
 <ol>
-<li>Ouvrez l’app et descendez en bas de l’accueil.</li>
+<li>Ouvrez l’app, puis la page « Outils » (bouton de l’accueil).</li>
 <li>Touchez « Ajouter une clé », collez la clé, puis « Enregistrer ».</li>
 <li>Faites un essai : ajoutez un livre par son ISBN, ou lancez « Mettre à jour depuis Internet ».</li>
 <li>Recommencez sur chaque appareil (téléphone, ordinateur) : la clé reste dans l’appareil et n’est jamais écrite dans votre fichier de bibliothèque ni dans le code publié sur GitHub.</li>
