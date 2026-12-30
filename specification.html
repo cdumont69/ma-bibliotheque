@@ -41,7 +41,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="./">‹ Retour à Mes Livres</a>
 <h1>Mes Livres : spécification fonctionnelle et technique</h1>
-<p class="meta">Version de l’application décrite : <strong>1.14.0</strong> (cache <code>bdlib-v25</code>). Ce document est mis à jour avec chaque version ; l’historique détaillé est dans <code>CHANGELOG.md</code>.</p>
+<p class="meta">Version de l’application décrite : <strong>1.14.1</strong> (cache <code>bdlib-v26</code>). Ce document est mis à jour avec chaque version ; l’historique détaillé est dans <code>CHANGELOG.md</code>.</p>
 
 <nav class="toc" aria-label="Sommaire"><strong>Sommaire</strong>
 <ol>
@@ -109,7 +109,7 @@ nav.toc li{break-inside:avoid}
 <ul>
 <li><strong>Barre de sauvegarde</strong> en haut : état de l’enregistrement (voir <a href="#sauvegarde">§7</a>).</li>
 <li><strong>Compteurs :</strong> ouvrages, séries, ouvrages par catégorie, lus, à lire.</li>
-<li><strong>Actions :</strong> « Scanner un ISBN », « Ajouter à la main », « Outils » (page Outils et réglages).</li>
+<li><strong>Actions :</strong> « Scanner un ISBN », « Ajouter à la main ».</li>
 <li><strong>Vues :</strong> « Par série » ou « Par auteur » (choix mémorisé sur l’appareil).</li>
 <li><strong>Recherche :</strong> vue par série : titre de série, éditeur, auteurs, titres d’ouvrages, ISBN. Vue par auteur : nom, titres de séries et d’ouvrages. Accents et majuscules ignorés.</li>
 <li><strong>Filtres (boutons) :</strong> Tout, Livres, BD, Mangas, Comics, À lire, Lu. Une catégorie se combine avec À lire ou Lu ; À lire et Lu s’excluent ; Tout remet tous les filtres à zéro.</li>
@@ -119,7 +119,7 @@ nav.toc li{break-inside:avoid}
 <li><strong>Bas de page :</strong> lien « Outils et réglages », indication d’une mise à jour depuis Internet en cours, numéro de version.</li>
 </ul>
 <h3>Page Outils et réglages</h3>
-<p>Accessible par le bouton « Outils » de l’accueil ou le lien du bas de page (<code>#outils</code>).</p>
+<p>Accessible par le lien « Outils et réglages » en bas de l’accueil (<code>#outils</code>).</p>
 <ul>
 <li><strong>Bibliothèque :</strong> fichier lié et état de l’enregistrement ; « Ouvrir une autre bibliothèque », « Créer une nouvelle bibliothèque », « Exporter une copie », « Charger une copie ». Confirmation si des modifications non enregistrées dans un fichier seraient perdues.</li>
 <li><strong>Mise à jour depuis Internet :</strong> lancement, progression et bouton Arrêter, résultat de la dernière mise à jour et liste des séries modifiées, « Réessayer les couvertures introuvables » (voir <a href="#internet">§6</a>).</li>
@@ -234,7 +234,7 @@ nav.toc li{break-inside:avoid}
 <div class="tw"><table>
 <thead><tr><th>Cache</th><th>Contenu</th><th>Stratégie</th></tr></thead>
 <tbody>
-<tr><td><code>bdlib-v25</code></td><td>Fichiers de l’app</td><td>Réponse immédiate depuis le cache, mise à jour en arrière-plan (nouvelle version visible à la deuxième ouverture). Les anciens caches de l’app sont supprimés.</td></tr>
+<tr><td><code>bdlib-v26</code></td><td>Fichiers de l’app</td><td>Réponse immédiate depuis le cache, mise à jour en arrière-plan (nouvelle version visible à la deuxième ouverture). Les anciens caches de l’app sont supprimés.</td></tr>
 <tr><td><code>bdlib-runtime-v1</code></td><td>cdn.jsdelivr.net, tessdata.projectnaptha.com, polices Google</td><td>Cache d’abord, réseau sinon.</td></tr>
 <tr><td><code>bdlib-covers-v1</code></td><td>covers.openlibrary.org, archive.org, books.google.com, books.googleusercontent.com</td><td>Cache d’abord, réseau sinon.</td></tr>
 <tr><td>(aucun)</td><td>openlibrary.org, googleapis.com</td><td>Réseau uniquement.</td></tr>
@@ -413,7 +413,7 @@ nav.toc li{break-inside:avoid}
 
 <h3>5. Ajouter la clé dans Mes Livres</h3>
 <ol>
-<li>Ouvrez l’app, puis la page « Outils » (bouton de l’accueil).</li>
+<li>Ouvrez l’app, puis la page « Outils et réglages » (lien en bas de l’accueil).</li>
 <li>Touchez « Ajouter une clé », collez la clé, puis « Enregistrer ».</li>
 <li>Faites un essai : ajoutez un livre par son ISBN, ou lancez « Mettre à jour depuis Internet ».</li>
 <li>Recommencez sur chaque appareil (téléphone, ordinateur) : la clé reste dans l’appareil et n’est jamais écrite dans votre fichier de bibliothèque ni dans le code publié sur GitHub.</li>

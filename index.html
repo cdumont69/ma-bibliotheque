@@ -393,7 +393,7 @@ function openLibrary(){
   if (FSA) return linkExistingFile();
   const i = document.getElementById("jsonfile"); i.value = ""; i.click();
 }
-const APP_VERSION = "1.14.0"; // tenir à jour avec CHANGELOG.md
+const APP_VERSION = "1.14.1"; // tenir à jour avec CHANGELOG.md
 /* ---------- Couvertures (Open Library, puis Google Books) ---------- */
 const COVER_DELAY = 1100; // Open Library : environ 1 requête par seconde
 async function getJson(url){
@@ -840,8 +840,7 @@ function buildHome(){
   const views = el("div",{class:"seg",role:"group","aria-label":"Affichage"},
     [["series","Par série"],["authors","Par auteur"]].map(([v,l]) => el("button",{type:"button","data-v":v,onclick:()=>{ ui.view=v; try{localStorage.setItem("bdlib:view",v);}catch(e){} fillHome(); }},l)));
   const addBtn = el("div",{class:"acts"}, el("button",{class:"btn",type:"button",onclick:scanFromHome},"Scanner un ISBN"),
-    el("button",{class:"btn ghost",type:"button",onclick:()=>showAddForm(null)},"Ajouter à la main"),
-    el("a",{class:"btn ghost",href:"#outils",title:"Outils et réglages","aria-label":"Outils et réglages"},"Outils"));
+    el("button",{class:"btn ghost",type:"button",onclick:()=>showAddForm(null)},"Ajouter à la main"));
   const scanBox = el("div",{class:"hidden",style:"margin-top:20px"});
   const tally = el("div",{class:"tally"});
   const list = el("ul",{class:"list"});

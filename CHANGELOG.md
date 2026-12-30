@@ -4,6 +4,10 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.14.1] — 2026-12-28 — cache `bdlib-v26`
+### Removed
+- "Outils" button at the top of the home screen; the tools page is opened from the "Outils et réglages" link at the bottom.
+
 ## [1.14.0] — 2026-12-28 — cache `bdlib-v25`
 ### Added
 - "Outils et réglages" page (`#outils`), opened from an "Outils" button on the home screen or the link at the bottom. It gathers: library (linked file and status, open another library, create a new one, export a copy, load a copy), online update (start, progress, stop, last result, changed series, retry covers not found), Google Books API key, and documentation (specification, changelog, version).
