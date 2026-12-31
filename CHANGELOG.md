@@ -4,6 +4,11 @@ All notable changes to this app are listed here, newest first.
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semantic Versioning](https://semver.org/).
 The service worker cache name (`sw.js`) is bumped with every release so installed apps pick up the update.
 
+## [1.14.2] — 2026-12-28 — cache `bdlib-v27`
+### Changed
+- Specification: deployment section rewritten with the GitHub repository (`cdumont69/ma-bibliotheque`, branch `main`), the app address on GitHub Pages, one-time Pages setup, the publishing steps (upload, delete obsolete files, follow the Actions tab, check the version) and the rules for the public repository.
+- Specification: link to the Google Cloud console page for monitoring the Books API quotas of the project.
+
 ## [1.14.1] — 2026-12-28 — cache `bdlib-v26`
 ### Removed
 - "Outils" button at the top of the home screen; the tools page is opened from the "Outils et réglages" link at the bottom.

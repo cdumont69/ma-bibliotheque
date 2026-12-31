@@ -41,7 +41,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="./">‹ Retour à Mes Livres</a>
 <h1>Mes Livres : spécification fonctionnelle et technique</h1>
-<p class="meta">Version de l’application décrite : <strong>1.14.1</strong> (cache <code>bdlib-v26</code>). Ce document est mis à jour avec chaque version ; l’historique détaillé est dans <code>CHANGELOG.md</code>.</p>
+<p class="meta">Version de l’application décrite : <strong>1.14.2</strong> (cache <code>bdlib-v27</code>). Ce document est mis à jour avec chaque version ; l’historique détaillé est dans <code>CHANGELOG.md</code>.</p>
 
 <nav class="toc" aria-label="Sommaire"><strong>Sommaire</strong>
 <ol>
@@ -192,7 +192,7 @@ nav.toc li{break-inside:avoid}
 <li>Un ouvrage ou une série qu’un service n’a pas pu traiter est laissé pour un passage ultérieur ; la recherche continue. Elle s’interrompt après 5 échecs réseau consécutifs ou hors connexion.</li>
 <li>Après un refus de Google Books (codes 429 ou 403, ou 400 avec une clé), Google n’est plus interrogé jusqu’au prochain lancement.</li>
 <li>Le résultat de la dernière mise à jour (nombres, raisons des échecs avec service et code) reste affiché dans la page Outils et réglages.</li>
-<li>Une clé API Google Books facultative donne un quota propre au projet de l’utilisateur (voir <a href="#cle-api-google-books">annexe</a>).</li>
+<li>Une clé API Google Books facultative donne un quota propre au projet de l’utilisateur (voir <a href="#cle-api-google-books">annexe</a>). Suivi de la consommation : <a href="https://console.cloud.google.com/apis/api/books.googleapis.com/quotas?project=my-project-my-library" target="_blank" rel="noopener">console Google Cloud, quotas de la Books API</a>.</li>
 </ul>
 
 <h2 id="sauvegarde">7. Sauvegarde et synchronisation</h2>
@@ -234,7 +234,7 @@ nav.toc li{break-inside:avoid}
 <div class="tw"><table>
 <thead><tr><th>Cache</th><th>Contenu</th><th>Stratégie</th></tr></thead>
 <tbody>
-<tr><td><code>bdlib-v26</code></td><td>Fichiers de l’app</td><td>Réponse immédiate depuis le cache, mise à jour en arrière-plan (nouvelle version visible à la deuxième ouverture). Les anciens caches de l’app sont supprimés.</td></tr>
+<tr><td><code>bdlib-v27</code></td><td>Fichiers de l’app</td><td>Réponse immédiate depuis le cache, mise à jour en arrière-plan (nouvelle version visible à la deuxième ouverture). Les anciens caches de l’app sont supprimés.</td></tr>
 <tr><td><code>bdlib-runtime-v1</code></td><td>cdn.jsdelivr.net, tessdata.projectnaptha.com, polices Google</td><td>Cache d’abord, réseau sinon.</td></tr>
 <tr><td><code>bdlib-covers-v1</code></td><td>covers.openlibrary.org, archive.org, books.google.com, books.googleusercontent.com</td><td>Cache d’abord, réseau sinon.</td></tr>
 <tr><td>(aucun)</td><td>openlibrary.org, googleapis.com</td><td>Réseau uniquement.</td></tr>
@@ -346,13 +346,34 @@ nav.toc li{break-inside:avoid}
 </table></div>
 
 <h2 id="deploiement">13. Déploiement et versions</h2>
+<div class="tw"><table>
+<tbody>
+<tr><th>Dépôt GitHub (public)</th><td><a href="https://github.com/cdumont69/ma-bibliotheque" target="_blank" rel="noopener">https://github.com/cdumont69/ma-bibliotheque</a>, branche <code>main</code>, fichiers à la racine</td></tr>
+<tr><th>Adresse de l’app (GitHub Pages)</th><td><a href="https://cdumont69.github.io/ma-bibliotheque/" target="_blank" rel="noopener">https://cdumont69.github.io/ma-bibliotheque/</a></td></tr>
+<tr><th>Restriction de la clé API Google</th><td><code>https://cdumont69.github.io/*</code> (couvre l’adresse de l’app)</td></tr>
+</tbody>
+</table></div>
+<h3>Mise en place (une seule fois)</h3>
 <ol>
-<li>À chaque modification : incrémenter <code>APP_VERSION</code> dans <code>index.html</code>, le nom du cache <code>VERSION</code> dans <code>sw.js</code>, ajouter une entrée dans <code>CHANGELOG.md</code> et mettre à jour ce document.</li>
-<li>Publier tous les fichiers à la racine du dépôt GitHub (« Add file », « Upload files », puis « Commit changes »). GitHub Pages republie le site en une à deux minutes.</li>
-<li>L’app installée récupère la nouvelle version en arrière-plan ; elle s’affiche à la deuxième ouverture. Le numéro de version est visible en bas de l’accueil.</li>
-<li>Le nom et l’icône de l’app installée sur Android ne changent qu’après réinstallation.</li>
+<li>Dans le dépôt, ouvrir « Settings », puis « Pages » dans la colonne de gauche.</li>
+<li>Sous « Build and deployment », choisir « Deploy from a branch », branche <code>main</code>, dossier <code>/ (root)</code>, puis « Save ».</li>
+<li>Après une à deux minutes, l’adresse de l’app s’affiche en haut de la page « Pages ». HTTPS est automatique (nécessaire pour l’appareil photo, l’installation et le service worker).</li>
 </ol>
-<p>Versions : <em>majeur.mineur.correctif</em>. Nouvelle fonction : mineur ; correction ou ajustement : correctif.</p>
+<h3>Publier une nouvelle version</h3>
+<ol>
+<li>Avant de publier : incrémenter <code>APP_VERSION</code> dans <code>index.html</code> et <code>VERSION</code> (nom du cache) dans <code>sw.js</code>, ajouter une entrée dans <code>CHANGELOG.md</code>, mettre à jour ce document.</li>
+<li>Décompresser le zip de la version : dossier <code>mes-livres-app</code>.</li>
+<li>Sur <a href="https://github.com/cdumont69/ma-bibliotheque" target="_blank" rel="noopener">la page du dépôt</a> : « Add file », puis « Upload files ». Glisser <strong>le contenu</strong> du dossier (tous les fichiers, pas le dossier lui-même), puis « Commit changes ». Les fichiers de même nom sont remplacés.</li>
+<li>Supprimer les fichiers devenus inutiles : ouvrir le fichier dans le dépôt, menu « … », puis « Delete file », puis « Commit changes ». Exemple : <code>cle-google-books.html</code>, remplacé par ce document depuis la version 1.12.2.</li>
+<li>Suivre la publication dans l’onglet « Actions » du dépôt (tâche « pages build and deployment ») : une à deux minutes.</li>
+<li>Ouvrir l’app : la nouvelle version est récupérée en arrière-plan et s’affiche à la <strong>deuxième</strong> ouverture. Vérifier le numéro en bas de l’accueil.</li>
+</ol>
+<h3>Règles</h3>
+<ul>
+<li>Le dépôt est public : ne jamais y déposer de fichier de bibliothèque (<code>.json</code>), de clé API ni d’identifiant ou code secret OAuth.</li>
+<li>Le nom et l’icône de l’app installée sur Android ne changent qu’après réinstallation (vérifier d’abord que la bibliothèque est enregistrée dans son fichier).</li>
+<li>Versions : <em>majeur.mineur.correctif</em>. Nouvelle fonction : mineur ; correction, ajustement ou documentation : correctif.</li>
+</ul>
 
 <h2 id="securite">14. Sécurité et confidentialité</h2>
 <ul>
@@ -420,7 +441,7 @@ nav.toc li{break-inside:avoid}
 </ol>
 
 <h3>Quota</h3>
-<p>Votre projet dispose d’un quota quotidien de requêtes (souvent 1 000 par jour par défaut). Il est consultable dans « API et services », puis « Books API », onglet « Quotas et limites système », où vous pouvez aussi demander une augmentation. Un passage complet de « Mettre à jour depuis Internet » en consomme au plus quelques centaines, puisque l’app interroge Open Library en premier.</p>
+<p>Votre projet dispose d’un quota quotidien de requêtes (souvent 1 000 par jour par défaut). Pour le projet de cette app, la consommation et les limites se surveillent ici : <a href="https://console.cloud.google.com/apis/api/books.googleapis.com/quotas?project=my-project-my-library" target="_blank" rel="noopener">quotas de la Books API (projet my-project-my-library)</a>. C’est aussi là qu’on peut demander une augmentation. Pour un autre projet : « API et services », puis « Books API », onglet « Quotas et limites système ». Un passage complet de « Mettre à jour depuis Internet » en consomme au plus quelques centaines, puisque l’app interroge Open Library en premier.</p>
 
 <h3>En cas de problème</h3>
 <div class="tw"><table>
